@@ -87,7 +87,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.7</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.8</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -150,6 +150,14 @@
           <h3>当前数据：{{rows.length.toLocaleString()}} 行 ｜ {{dateRange}} ｜ {{stores.length}} 个店铺 ｜ {{skus.length}} 个SKU ｜ {{spus.length}} 个SPU</h3>
           <el-button type="danger" plain size="small" @click="clearData">清空数据</el-button>
         </div>
+        <div class="card" v-if="rows.length">
+          <h3>单日核对（选一天，和Excel筛选该日期对总数）</h3>
+          <el-date-picker v-model="checkDate" type="date" value-format="x" placeholder="选择日期" style="width:170px"></el-date-picker>
+          <div v-if="checkRes" style="margin-top:12px;display:flex;gap:26px;flex-wrap:wrap;font-size:14px">
+            <span>行数 <b>{{checkRes.n}}</b></span><span>曝光 <b>{{fmtN(checkRes.imp)}}</b></span><span>点击 <b>{{fmtN(checkRes.clicks)}}</b></span>
+            <span>花费$ <b>{{fmtN(checkRes.cost)}}</b></span><span>订单 <b>{{fmtN(checkRes.orders)}}</b></span><span>销售额$ <b>{{fmtN(checkRes.sales)}}</b></span>
+          </div>
+        </div>
       </template>
 
       <!-- ========== 参数维护 ========== -->
@@ -194,6 +202,7 @@
             <el-tab-pane label="ASIN维度" name="asin"></el-tab-pane>
             <el-tab-pane label="广告活动维度" name="camp"></el-tab-pane>
           </el-tabs>
+          <el-input v-model="qText" :placeholder="'搜索'+({spu:'SPU',sku:'SKU',asin:'ASIN',camp:'广告活动'}[alertDim]||'')" clearable style="width:230px;margin-left:12px"></el-input>
         </div>
         <div class="toolbar">
           <el-select v-model="fOwner" placeholder="负责人" clearable filterable style="width:130px">
@@ -213,8 +222,9 @@
           <el-table :data="filtered" size="small" stripe max-height="620" :row-class-name="rowCls"
                     sortable="custom" @sort-change="onSort">
             <el-table-column prop="store" label="店铺" width="105" fixed sortable></el-table-column>
+            <el-table-column v-if="alertDim==='asin'" label="SPU" width="100" show-overflow-tooltip><template #default="s"><span style="font-size:12px">{{s.row.spuText}}</span></template></el-table-column>
+            <el-table-column v-if="alertDim==='asin'" label="SKU" width="115" show-overflow-tooltip><template #default="s"><span style="font-size:12px">{{s.row.skuText}}</span></template></el-table-column>
             <el-table-column prop="dimName" :label="alertDim==='spu'?'SPU':alertDim==='sku'?'SKU':alertDim==='asin'?'ASIN':'广告活动'" min-width="150" fixed sortable show-overflow-tooltip></el-table-column>
-            <el-table-column v-if="alertDim==='sku'" label="ASIN" width="105" prop="asinText" show-overflow-tooltip></el-table-column>
             <el-table-column prop="owner" label="负责人" width="85" sortable></el-table-column>
             <el-table-column v-if="alertDim!=='camp'" prop="key" label="重点品" width="70" sortable><template #default="s">{{s.row.key?'★':''}}</template></el-table-column>
             <el-table-column v-if="alertDim==='camp'" prop="hasKey" label="含重点品" width="80"><template #default="s">{{s.row.hasKey?'★':''}}</template></el-table-column>
@@ -410,8 +420,13 @@ const app = createApp({
       for(const r of rows.value){ if(r.t<mn) mn=r.t; if(r.t>mx) mx=r.t; }
       range.value=[mn,mx];
     }
-    const fOwner=ref(''),fStore=ref(''),fWarn=ref(''),fOnlyAlert=ref(true);
+    const fOwner=ref(''),fStore=ref(''),fWarn=ref(''),fOnlyAlert=ref(true),qText=ref('');
     const pasteText=ref(''); const importing=ref(false);
+    const checkDate = ref(null);
+    const checkRes = computed(()=>{ if(!checkDate.value) return null; const s=ds(new Date(checkDate.value));
+      let n=0,imp=0,clk=0,cost=0,od=0,sales=0;
+      for(const r of rows.value){ if(r.ds!==s) continue; n++; imp+=r.imp; clk+=r.clicks; cost+=r.cost; od+=r.orders; sales+=r.sales; }
+      return {n,imp,clicks:clk,cost,orders:od,sales}; });
     const newUser=reactive({u:'',p:''});
     const sortState=reactive({prop:'',order:''});
     const drillVisible=ref(false), drillTitle=ref(''), drillData=ref([]);
@@ -428,6 +443,7 @@ const app = createApp({
     function spuOf(sku){ const s=String(sku); if(!s.trim()) return ''; const i=s.indexOf('.'); const v=i>0?Number(s.slice(0,i)):Number(s); return isNaN(v)?s:v; }
     function fmtN(n){ return (n||0).toLocaleString('en-US',{maximumFractionDigits:2}); }
     function fmtD(d){ return iso(new Date(d)); }
+    function ds(d){ const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
     function pct(x){ return x? (x*100).toFixed(1)+'%' : (x===0?'0.0%':'-'); }
     function warnCls(w){ return w==='正常'?'w-green':(w==='重点品未投放'||w==='高花费无转化'||w==='ACOS飙升')?'w-red':(w?'w-yellow':'w-gray'); }
     function rowCls({row}){ return row.warn && row.warn!=='正常' ? 'row-alert':''; }
@@ -462,22 +478,22 @@ const app = createApp({
     }
     function aggregate(dim){
       const p = P;
-      const csT=curStart.value.getTime(), ceT=addDays(curEnd.value,1).getTime();
-      const psT=prevStart.value.getTime(), peT=addDays(prevEnd.value,1).getTime();
+      const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
       const map={};
       const dimKeyOf = r => dim==='spu' ? r.store+'|'+spuOf(r.sku) : dim==='sku' ? r.store+'|'+r.sku : dim==='asin' ? r.store+'|'+r.asin : r.store+'|'+r.camp;
       for(const r of rows.value){
         if(!r.camp && dim==='camp') continue;
-        const inCur = r.t>=csT && r.t<ceT, inPrev = r.t>=psT && r.t<peT;
+        const inCur = r.ds>=csS && r.ds<=ceS, inPrev = r.ds>=psS && r.ds<=peS;
         if(!inCur && !inPrev) continue;
         const k=dimKeyOf(r);
         let o=map[k];
         if(!o){ o=map[k]={id:k,store:r.store,dimName:dim==='spu'?spuOf(r.sku):dim==='sku'?r.sku:dim==='asin'?(r.asin||'(无ASIN)'):(r.camp||'(未填活动)'),owner:storeOwner.value[r.store]||'-',
-          imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevOrders:0,campSet:new Set(),asins:new Set(),key:false,hasKey:false}; map[k]=o; }
+          imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevOrders:0,campSet:new Set(),asins:new Set(),spus:new Set(),skus:new Set(),key:false,hasKey:false}; map[k]=o; }
         if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
         else { o.prevCost+=r.cost;o.prevSales+=r.sales;o.prevImp+=r.imp;o.prevOrders+=r.orders; }
         if(dim==='camp' && r.camp) o.campSet.add(r.camp);
         if(r.asin) o.asins.add(r.asin);
+        if(dim==='asin'){ o.spus.add(spuOf(r.sku)); if(r.sku) o.skus.add(r.sku); }
         if(dim!=='camp'){ if(keySPUs.value.has(spuOf(r.sku))) o.key=true; }
       }
       const out=[];
@@ -487,7 +503,7 @@ const app = createApp({
         o.cpa=o.orders>0?o.cost/o.orders:0; o.acos=o.sales>0?o.cost/o.sales:0;
         o.lastAcos=o.prevSales>0?o.prevCost/o.prevSales:0;
         o.costHb=o.prevCost>0?(o.cost-o.prevCost)/o.prevCost:0;
-        o.asinText=[...o.asins].join(',');
+        o.asinText=[...o.asins].join(','); o.spuText=[...o.spus].join(','); o.skuText=[...o.skus].join(',');
         o.warn=calcWarn(o,p,dim==='camp'?o.hasKey:o.key);
         out.push(o);
       }
@@ -501,12 +517,13 @@ const app = createApp({
       if(fStore.value) d=d.filter(x=>x.store===fStore.value);
       if(fWarn.value) d=d.filter(x=>x.warn===fWarn.value);
       if(fOnlyAlert.value) d=d.filter(x=>x.warn!=='正常');
+      if(qText.value){ const q=qText.value.trim(); d=d.filter(x=>String(x.dimName).toLowerCase().includes(q.toLowerCase())); }
       if(sortState.prop && sortState.order){ const k=sortState.prop, m=sortState.order==='ascending'?1:-1;
         d=[...d].sort((a,b)=>{ const va=a[k]??0, vb=b[k]??0; return (va>vb?1:va<vb?-1:0)*m; }); }
       return d;
     });
     function onSort({prop,order}){ sortState.prop=prop; sortState.order=order; }
-    function resetFilter(){ fOwner.value=fStore.value=fWarn.value=''; fOnlyAlert.value=true; }
+    function resetFilter(){ fOwner.value=fStore.value=fWarn.value=qText.value=''; fOnlyAlert.value=true; }
 
     // ===== KPI & 图表 =====
     const kpi = reactive({cost:0,orders:0,sales:0,acos:0,prevCost:0,prevOrders:0,prevSales:0,prevAcos:0,costHb:0,alertS:0,alertK:0,alertC:0,noAds:0});
@@ -539,8 +556,7 @@ const app = createApp({
 
     function openDrill(row){
       const p=P;
-      const csT=curStart.value.getTime(), ceT=addDays(curEnd.value,1).getTime();
-      const psT=prevStart.value.getTime(), peT=addDays(prevEnd.value,1).getTime();
+      const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
       const subset=rows.value.filter(r=>{
         if(r.store!==row.store) return false;
         if(alertDim.value==='spu') return spuOf(r.sku)===row.dimName;
@@ -550,7 +566,7 @@ const app = createApp({
       });
       const map={};
       for(const r of subset){
-        const inCur=r.t>=csT&&r.t<ceT, inPrev=r.t>=psT&&r.t<peT;
+        const inCur=r.ds>=csS&&r.ds<=ceS, inPrev=r.ds>=psS&&r.ds<=peS;
         if(!inCur&&!inPrev) continue;
         const key=(alertDim.value==='sku'||alertDim.value==='asin')?(r.camp||'(未填活动)'):(r.sku||'(无SKU)');
         let o=map[key];
@@ -590,15 +606,20 @@ const app = createApp({
       try{
         if(page.value!=='dash' || !curStart.value) return;
         const bucket = days.value>62 ? 7 : 1;
+        const csS=ds(curStart.value), ceS=ds(curEnd.value);
+        const byDay={};
+        for(const r of rows.value){ if(r.ds<csS||r.ds>ceS) continue; const w = bucket>1 ? ds(weekStartOf(new Date(r.t))) : r.ds;
+          const a=byDay[w]=byDay[w]||[0,0,0]; a[0]+=r.cost; a[1]+=r.orders; a[2]+=r.sales; }
         const labels=[],costS=[],ordS=[],acosS=[];
         let d=new Date(curStart.value);
         while(d<=curEnd.value){
-          const nd=addDays(d,bucket);
-          let c=0,o=0,s=0;
-          for(const r of rows.value){ if(r.t>=d.getTime() && r.t<nd.getTime()){ c+=r.cost;o+=r.orders;s+=r.sales; } }
-          labels.push(iso(d).slice(5)+(bucket>1?'起':''));
-          costS.push(+c.toFixed(2)); ordS.push(o); acosS.push(s>0?+(c/s*100).toFixed(1):0);
-          d=nd;
+          const key = bucket>1 ? ds(weekStartOf(d)) : ds(d);
+          if(!labels.length || labels[labels.length-1]!==key){
+            const a=byDay[key]||[0,0,0];
+            labels.push(iso(d).slice(5)+(bucket>1?'起':''));
+            costS.push(+a[0].toFixed(2)); ordS.push(a[1]); acosS.push(a[2]>0?+(a[0]/a[2]*100).toFixed(1):0);
+          }
+          d=addDays(d,bucket);
         }
         mk('ch-trend').setOption({ tooltip:{trigger:'axis'}, legend:{data:['花费$','订单','ACOS%']},
           xAxis:{type:'category',data:labels}, yAxis:[{type:'value'},{type:'value',axisLabel:{formatter:'{value}%'}}],
@@ -627,7 +648,7 @@ const app = createApp({
       else d=new Date(String(dv).replace(/[./]/g,'-'));
       if(isNaN(d)) return null;
       const num=v=>{ const n=parseFloat(String(v).replace(/[$,]/g,'')); return isNaN(n)?0:n; };
-      return { t:new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(), store:String(g('店铺名称')).trim(),
+      return { t:new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(), ds:(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')), store:String(g('店铺名称')).trim(),
         sku:String(g('SKU')).trim(), sellerSku:String(g('SellerSKU')).trim(), asin:String(g('ASIN')).trim(),
         camp:String(g('广告活动名称')||'').trim(), price:num(g('价格')), imp:num(g('曝光')), clicks:num(g('点击')),
         cost:num(g('花费')), orders:num(g('订单')), sales:num(g('销售额')) };
@@ -689,16 +710,16 @@ const app = createApp({
     // ===== 初始化 =====
     onMounted(async ()=>{
       const s=sessionStorage.getItem('adg_session'); if(s) session.value=JSON.parse(s);
-      const saved=await idb.get('rows'); if(saved){ rows.value=saved; autoRange(); }
+      const saved=await idb.get('rows'); if(saved){ saved.forEach(r=>{ if(!r.ds){ const d=new Date(r.t); r.ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); } }); rows.value=saved; autoRange(); }
       window.addEventListener('resize',()=>Object.values(CH).forEach(c=>c&&c.resize()));
       refreshAll();
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
 
     return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
-      range,days,curStart,curEnd,prevStart,prevEnd,autoRange,fmtD,refreshAll,kpi,storeRank,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,
+      range,days,curStart,curEnd,prevStart,prevEnd,autoRange,fmtD,ds,refreshAll,kpi,storeRank,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
-      onFile,importPaste,pasteText,importing,clearData,newUser,addUser,delUser,resetPass };
+      onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass };
   }
 });
 app.config.errorHandler = (err)=>showErr(err && (err.message||err));
