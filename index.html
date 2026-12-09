@@ -58,6 +58,13 @@
   .upload-zone { border:2px dashed #c0c4cc; border-radius:12px; padding:40px; text-align:center; color:#909399; cursor:pointer; transition:all .2s; }
   .upload-zone:hover { border-color:#2f6bff; color:#2f6bff; background:#f5f9ff; }
   .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .prow { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; }
+  .prow label { width:180px; color:#606266; flex-shrink:0; }
+  .prow input { width:95px; padding:6px 8px; border:1px solid #dcdfe6; border-radius:6px; font-size:13px; }
+  .prow input:focus { border-color:#2f6bff; outline:none; }
+  textarea { padding:8px; border:1px solid #dcdfe6; border-radius:6px; font-size:13px; font-family:inherit; resize:vertical; }
+  textarea:focus { border-color:#2f6bff; outline:none; }
+  .hint { margin-top:6px; font-size:12px; color:#909399; }
 </style>
 </head>
 <body>
@@ -79,7 +86,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.1</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -147,58 +154,47 @@
       <!-- ========== 参数维护 ========== -->
       <template v-if="page==='params'">
         <div class="page-title">参数维护</div>
-        <div class="page-desc">这里是你唯一需要维护的地方，改完即时生效</div>
+        <div class="page-desc">这里是你唯一需要维护的地方，改完点底部"保存全部参数"生效</div>
         <div class="grid-2">
           <div class="card">
             <h3>周度参数</h3>
-            <el-form label-width="170px" size="default">
-              <el-form-item label="ACOS上限 重点/非重点"><el-input-number v-model="P.week.acosK" :step="0.05" :min="0" :max="1" :precision="2"></el-input-number>
-                <el-input-number v-model="P.week.acosN" :step="0.05" :min="0" :max="1" :precision="2" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="ACOS飙升环比倍数"><el-input-number v-model="P.week.spike" :step="0.1" :min="1"></el-input-number></el-form-item>
-              <el-form-item label="ACOS判定最低花费$"><el-input-number v-model="P.week.minCost" :step="5" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="点击无转化阈值 重/非"><el-input-number v-model="P.week.clickK" :min="0"></el-input-number>
-                <el-input-number v-model="P.week.clickN" :min="0" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="高花费阈值$ 重/非"><el-input-number v-model="P.week.costK" :min="0"></el-input-number>
-                <el-input-number v-model="P.week.costN" :min="0" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="无点击曝光阈值"><el-input-number v-model="P.week.impThr" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="CPA倍数(×客单价)"><el-input-number v-model="P.week.cpaMul" :step="0.5" :min="1"></el-input-number></el-form-item>
-              <el-form-item label="重点品周预算$"><el-input-number v-model="P.week.budget" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="长期无花费(周)"><el-input-number v-model="P.week.longW" :min="1" :max="12"></el-input-number></el-form-item>
-            </el-form>
+            <div class="prow"><label>ACOS上限（重点/非重点）</label><input type="number" step="0.05" v-model.number="P.week.acosK"><input type="number" step="0.05" v-model.number="P.week.acosN"></div>
+            <div class="prow"><label>ACOS飙升环比倍数</label><input type="number" step="0.1" v-model.number="P.week.spike"></div>
+            <div class="prow"><label>ACOS判定最低花费$</label><input type="number" step="5" v-model.number="P.week.minCost"></div>
+            <div class="prow"><label>点击无转化阈值（重/非）</label><input type="number" v-model.number="P.week.clickK"><input type="number" v-model.number="P.week.clickN"></div>
+            <div class="prow"><label>高花费阈值$（重/非）</label><input type="number" v-model.number="P.week.costK"><input type="number" v-model.number="P.week.costN"></div>
+            <div class="prow"><label>无点击曝光阈值</label><input type="number" v-model.number="P.week.impThr"></div>
+            <div class="prow"><label>CPA倍数(×客单价)</label><input type="number" step="0.5" v-model.number="P.week.cpaMul"></div>
+            <div class="prow"><label>重点品周预算$</label><input type="number" v-model.number="P.week.budget"></div>
+            <div class="prow"><label>长期无花费（周）</label><input type="number" v-model.number="P.week.longW"></div>
           </div>
           <div class="card">
             <h3>月度参数</h3>
-            <el-form label-width="170px" size="default">
-              <el-form-item label="ACOS上限 重点/非重点"><el-input-number v-model="P.month.acosK" :step="0.05" :min="0" :max="1" :precision="2"></el-input-number>
-                <el-input-number v-model="P.month.acosN" :step="0.05" :min="0" :max="1" :precision="2" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="ACOS飙升环比倍数"><el-input-number v-model="P.month.spike" :step="0.1" :min="1"></el-input-number></el-form-item>
-              <el-form-item label="ACOS判定最低花费$"><el-input-number v-model="P.month.minCost" :step="10" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="点击无转化阈值 重/非"><el-input-number v-model="P.month.clickK" :min="0"></el-input-number>
-                <el-input-number v-model="P.month.clickN" :min="0" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="高花费阈值$ 重/非"><el-input-number v-model="P.month.costK" :min="0"></el-input-number>
-                <el-input-number v-model="P.month.costN" :min="0" style="margin-left:10px"></el-input-number></el-form-item>
-              <el-form-item label="无点击曝光阈值"><el-input-number v-model="P.month.impThr" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="CPA倍数(×客单价)"><el-input-number v-model="P.month.cpaMul" :step="0.5" :min="1"></el-input-number></el-form-item>
-              <el-form-item label="重点品月预算$"><el-input-number v-model="P.month.budget" :min="0"></el-input-number></el-form-item>
-              <el-form-item label="长期无花费(月)"><el-input-number v-model="P.month.longM" :min="1" :max="12"></el-input-number></el-form-item>
-            </el-form>
+            <div class="prow"><label>ACOS上限（重点/非重点）</label><input type="number" step="0.05" v-model.number="P.month.acosK"><input type="number" step="0.05" v-model.number="P.month.acosN"></div>
+            <div class="prow"><label>ACOS飙升环比倍数</label><input type="number" step="0.1" v-model.number="P.month.spike"></div>
+            <div class="prow"><label>ACOS判定最低花费$</label><input type="number" step="10" v-model.number="P.month.minCost"></div>
+            <div class="prow"><label>点击无转化阈值（重/非）</label><input type="number" v-model.number="P.month.clickK"><input type="number" v-model.number="P.month.clickN"></div>
+            <div class="prow"><label>高花费阈值$（重/非）</label><input type="number" v-model.number="P.month.costK"><input type="number" v-model.number="P.month.costN"></div>
+            <div class="prow"><label>无点击曝光阈值</label><input type="number" v-model.number="P.month.impThr"></div>
+            <div class="prow"><label>CPA倍数(×客单价)</label><input type="number" step="0.5" v-model.number="P.month.cpaMul"></div>
+            <div class="prow"><label>重点品月预算$</label><input type="number" v-model.number="P.month.budget"></div>
+            <div class="prow"><label>长期无花费（月）</label><input type="number" v-model.number="P.month.longM"></div>
           </div>
         </div>
         <div class="grid-2">
           <div class="card">
             <h3>重点品 SPU 列表（每行一个）</h3>
-            <el-input v-model="keySpuText" type="textarea" :rows="8" placeholder="1949734&#10;1906756"></el-input>
-            <div style="margin-top:8px;font-size:12px;color:#909399">当前 {{keySPUs.size}} 个重点SPU</div>
+            <textarea v-model="keySpuText" rows="8" placeholder="1949734&#10;1906756" style="width:100%"></textarea>
+            <div class="hint">当前 {{keySPUs.size}} 个重点SPU</div>
           </div>
           <div class="card">
             <h3>店铺 → 负责人 对应（每行：店铺,负责人）</h3>
-            <el-input v-model="ownerText" type="textarea" :rows="8" placeholder="LCFJ-us,刘名扬&#10;ZKW-us,刘名扬"></el-input>
-            <div style="margin-top:8px;font-size:12px;color:#909399">当前 {{Object.keys(storeOwner).length}} 个店铺映射</div>
+            <textarea v-model="ownerText" rows="8" placeholder="LCFJ-us,刘名扬&#10;ZKW-us,刘名扬" style="width:100%"></textarea>
+            <div class="hint">当前 {{Object.keys(storeOwner).length}} 个店铺映射</div>
           </div>
         </div>
         <el-button type="primary" size="large" @click="saveParams" style="margin-bottom:20px">保存全部参数</el-button>
       </template>
-
       <!-- ========== 预警中心 ========== -->
       <template v-if="page==='alert'">
         <div class="page-title">预警中心</div>
@@ -350,10 +346,16 @@ createApp({
       : [{key:'dash',name:'管理驾驶舱'},{key:'alert',name:'预警中心'},{key:'guide',name:'使用指南'}]);
 
     const rows = ref([]);
-    const P = reactive(LS.get('adg_params',JSON.parse(JSON.stringify(DEFAULT_P))));
-    const keySPUs = ref(new Set(LS.get('adg_keyspus',[])));
-    const storeOwner = ref(LS.get('adg_owner',{}));
-    const actions = ref(LS.get('adg_actions',{}));
+    let _savedP = LS.get('adg_params', null);
+    let _baseP = JSON.parse(JSON.stringify(DEFAULT_P));
+    const P = reactive(_savedP && _savedP.week ? Object.assign(_baseP, _savedP,
+      {week:Object.assign({},DEFAULT_P.week,_savedP.week||{}), month:Object.assign({},DEFAULT_P.month,_savedP.month||{})}) : _baseP);
+    let _ks = LS.get('adg_keyspus', []); if(!Array.isArray(_ks)) _ks = [];
+    const keySPUs = ref(new Set(_ks));
+    let _ow = LS.get('adg_owner', {}); if(typeof _ow!=='object' || !_ow) _ow = {};
+    const storeOwner = ref(_ow);
+    let _ac = LS.get('adg_actions', {}); if(typeof _ac!=='object' || !_ac) _ac = {};
+    const actions = ref(_ac);
     const keySpuText = ref([...keySPUs.value].join('\n'));
     const ownerText = ref(Object.entries(storeOwner.value).map(([k,v])=>k+','+v).join('\n'));
     const selWeek = ref(null); const alertPeriod = ref('week'); const alertDim = ref('spu');
@@ -471,6 +473,7 @@ createApp({
     let CH={};
     function mk(id){ if(!CH[id]) CH[id]=echarts.init(document.getElementById(id)); return CH[id]; }
     function drawCharts(){
+      try{
       if(page.value!=='dash') return;
       // 趋势
       const weeks=[],costS=[],ordS=[],acosS=[];
@@ -574,7 +577,25 @@ createApp({
       resetFilter,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,
       onFile,importPaste,pasteText,importing,clearData,newUser,addUser,delUser,resetPass };
   }
-}).use(ElementPlus,{locale:ElementPlusLocaleZhCn}).mount('#app');
+});
+app.config.errorHandler = (err)=>showErr(err && (err.message||err));
+window.addEventListener('error', e=>showErr(e.message));
+window.addEventListener('unhandledrejection', e=>showErr(e.reason && (e.reason.message||e.reason)));
+function showErr(msg){
+  let d = document.getElementById('err-overlay');
+  if(!d){ d = document.createElement('div'); d.id='err-overlay';
+    d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:99999;display:flex;align-items:center;justify-content:center;';
+    d.innerHTML = '<div style="background:#fff;border-radius:12px;padding:28px;max-width:520px;font-size:14px;">'+
+      '<h3 style="margin-bottom:10px;color:#f56c6c;">页面出错了（请截图发给管理员）</h3>'+
+      '<pre id="err-msg" style="white-space:pre-wrap;color:#606266;max-height:200px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:6px;font-size:12px;"></pre>'+
+      '<div style="margin-top:16px;display:flex;gap:10px;">'+
+      '<button onclick="location.reload()" style="padding:8px 16px;border:1px solid #dcdfe6;border-radius:6px;background:#fff;cursor:pointer;">刷新重试</button>'+
+      '<button onclick="localStorage.clear();indexedDB.deleteDatabase('adg-erp');location.reload();" style="padding:8px 16px;border:none;border-radius:6px;background:#f56c6c;color:#fff;cursor:pointer;">清除本地数据并重启</button>'+
+      '</div></div>';
+    document.body.appendChild(d); }
+  const m = document.getElementById('err-msg'); if(m) m.textContent = String(msg);
+}
+app.use(ElementPlus,{locale:ElementPlusLocaleZhCn}).mount('#app');
 </script>
 </body>
 </html>
