@@ -72,6 +72,7 @@
 </head>
 <body>
 <div id="app">
+      <div v-if="computing" style="position:fixed;inset:0;background:rgba(255,255,255,.55);z-index:2500;display:flex;align-items:center;justify-content:center;font-size:15px;color:#2563eb;font-weight:600;pointer-events:none">正在计算统计数据，请稍候…（数据量越大耗时越长，期间页面可正常操作）</div>
   <!-- 登录 -->
   <div v-if="!session" class="login-wrap">
     <div class="login-card">
@@ -89,7 +90,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.1</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.2</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -186,8 +187,12 @@
           <div class="upload-zone" @click="$refs.fileInput.click()">
             <div style="font-size:40px;margin-bottom:10px">⬆</div>
             <div>点击上传广告数据文件</div>
-            <div style="font-size:12px;margin-top:6px;color:#c0c4cc">每次导入会全量替换旧数据（同一份逻辑：追加请在Excel里合并后上传）</div>
+            <div style="font-size:12px;margin-top:6px;color:#c0c4cc">大文件可放心导入，计算已做分片处理不会卡死页面；按月追加导入即可长期积累数据</div>
           </div>
+          <el-radio-group v-model="importMode" style="margin:14px 0 4px">
+            <el-radio-button value="append">追加导入（默认：新数据并入并替换同键旧行，旧月份保留）</el-radio-button>
+            <el-radio-button value="replace">全量替换（清空后重新导入）</el-radio-button>
+          </el-radio-group>
           <input ref="fileInput" type="file" accept=".xlsx,.csv,.txt" style="display:none" @change="onFile">
           <div style="margin:14px 0 6px;color:#909399;font-size:13px">或直接粘贴（tab分隔，含表头）：</div>
           <el-input v-model="pasteText" type="textarea" :rows="5" placeholder="日期	店铺名称	SKU	..."></el-input>
@@ -196,6 +201,11 @@
         <div class="card" v-if="rows.length">
           <h3>当前数据：{{rows.length.toLocaleString()}} 行 ｜ {{dateRange}} ｜ {{stores.length}} 个店铺 ｜ {{skus.length}} 个SKU ｜ {{spus.length}} 个SPU</h3>
           <el-button type="danger" plain size="small" @click="clearData">清空数据</el-button>
+        </div>
+        <div class="card" v-if="rows.length">
+          <h3>按日期范围删除（想重导某个月：先选该月日期范围删除，再导入新文件）</h3>
+          <el-date-picker v-model="delRange" type="daterange" value-format="x" start-placeholder="开始" end-placeholder="结束" style="width:250px"></el-date-picker>
+          <el-button type="danger" plain style="margin-left:10px" @click="delRowsRange">删除该区间数据</el-button>
         </div>
         <div class="card" v-if="rows.length">
           <h3>单日核对（选一天，和Excel筛选该日期对总数）</h3>
@@ -243,6 +253,10 @@
         <div class="toolbar">
           <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始" end-placeholder="结束" value-format="x" @change="refreshAll" style="width:250px"></el-date-picker>
           <el-tag effect="plain">统计 {{fmtD(curStart)}} ~ {{fmtD(curEnd)}}（含首尾）｜ 对比 {{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag>
+          <el-radio-group v-model="cmpMode" size="small" style="margin-left:6px">
+            <el-radio-button value="hb">环比</el-radio-button>
+            <el-radio-button value="tb">同比</el-radio-button>
+          </el-radio-group>
           <el-tabs v-model="alertDim" style="margin-left:10px">
             <el-tab-pane label="SPU维度" name="spu"></el-tab-pane>
             <el-tab-pane label="SKU维度" name="sku"></el-tab-pane>
@@ -267,7 +281,7 @@
           <span style="margin-left:auto;color:#909399;font-size:13px">共 {{filtered.length}} 行，异常 {{filtered.filter(x=>x.warn!=='正常').length}} 行</span>
         </div>
         <div class="card" style="padding:0 0 10px">
-          <el-table :data="filtered" size="small" stripe max-height="620" :row-class-name="rowCls"
+          <el-table :data="pagedRows" size="small" stripe max-height="620" :row-class-name="rowCls"
                     sortable="custom" @sort-change="onSort">
             <el-table-column prop="store" label="店铺" width="88" fixed sortable></el-table-column>
             <el-table-column v-if="alertDim==='asin'" label="SPU" width="88" show-overflow-tooltip><template #default="s"><span style="font-size:12px">{{s.row.spuText}}</span></template></el-table-column>
@@ -296,6 +310,8 @@
               <el-button size="small" text type="primary" @click="openAct(s.row)">{{actOf(s.row)?'修改':'处理'}}</el-button>
             </template></el-table-column>
           </el-table>
+          <el-pagination v-model:current-page="pg.page" :page-size="pg.size" :total="filtered.length"
+            layout="total, prev, pager, next, jumper" small background style="justify-content:flex-end;padding:10px 12px 2px"></el-pagination>
         </div>
       </template>
 
@@ -413,7 +429,7 @@
 </div>
 
 <script>
-const { createApp, reactive, ref, computed, onMounted, nextTick, watch } = Vue;
+const { createApp, reactive, ref, shallowRef, computed, onMounted, nextTick, watch } = Vue;
 const LS = { get:(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
 
 // ---------- IndexedDB ----------
@@ -443,7 +459,7 @@ const app = createApp({
       ? [{key:'dash',name:'管理驾驶舱'},{key:'alert',name:'预警中心'},{key:'records',name:'处理记录'},{key:'import',name:'数据导入'},{key:'params',name:'参数维护'},{key:'users',name:'账号管理'},{key:'guide',name:'使用指南'}]
       : [{key:'dash',name:'管理驾驶舱'},{key:'alert',name:'预警中心'},{key:'records',name:'处理记录'},{key:'guide',name:'使用指南'}]);
 
-    const rows = ref([]);
+    const rows = shallowRef([]);
     let _savedP = LS.get('adg_params', null);
     const P = reactive(Object.assign({}, DEFAULT_P, (_savedP && _savedP.week) ? _savedP.week : (_savedP || {})));
     let _ks = LS.get('adg_keyspus', []); if(!Array.isArray(_ks)) _ks = [];
@@ -463,10 +479,11 @@ const app = createApp({
     const cmpMode = ref(localStorage.getItem('adg_cmp')||'hb');
     const prevEnd = computed(()=>{ if(cmpMode.value==='tb'){ const d=new Date(curEnd.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-1); });
     const prevStart = computed(()=>{ if(cmpMode.value==='tb'){ const d=new Date(curStart.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-days.value); });
+    function dsMinMax(){ let mn='',mx=''; const a=rows.value; for(let i=0;i<a.length;i++){ const s=a[i].ds; if(!mn||s<mn)mn=s; if(s>mx)mx=s; } return [mn,mx]; }
     function autoRange(){
       if(!rows.value.length){ range.value=null; return; }
-      const all=rows.value.map(r=>r.ds).sort();
-      range.value=[dFromDs(all[0]).getTime(), dFromDs(all[all.length-1]).getTime()];
+      const [mn,mx]=dsMinMax();
+      range.value=[dFromDs(mn).getTime(), dFromDs(mx).getTime()];
     }
     const fOwner=ref(''),fStore=ref(''),fWarn=ref(''),fOnlyAlert=ref(true),qText=ref('');
     const pasteText=ref(''); const importing=ref(false);
@@ -485,7 +502,7 @@ const app = createApp({
     const owners = computed(()=> [...new Set(Object.values(storeOwner.value))].sort());
     const skus = computed(()=> [...new Set(rows.value.map(r=>r.sku))]);
     const spus = computed(()=> [...new Set(rows.value.map(r=>spuOf(r.sku)))]);
-    const dateRange = computed(()=>{ if(!rows.value.length) return '无数据'; const all=rows.value.map(r=>r.ds).sort(); return all[0]+' ~ '+all[all.length-1]; });
+    const dateRange = computed(()=>{ if(!rows.value.length) return '无数据'; const [a,b]=dsMinMax(); return a+' ~ '+b; });
     const warnTypes = ['重点品未投放','长期无花费','无曝光','有曝光无点击','高花费无转化','有点击无转化','ACOS飙升','ACOS偏高','CPA偏高'];
 
     function spuOf(sku){ const s=String(sku); if(!s.trim()) return ''; const i=s.indexOf('.'); const v=i>0?Number(s.slice(0,i)):Number(s); return isNaN(v)?s:v; }
@@ -525,29 +542,22 @@ const app = createApp({
       const d=new Date(t); const cur=monthKey(d)===monthKey(curStart);
       return {cur, key:monthKey(d)};
     }
-    function aggregate(dim){
-      const p = P;
-      const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
-      const map={};
-      const dimKeyOf = r => dim==='spu' ? r.store+'|'+spuOf(r.sku) : dim==='sku' ? r.store+'|'+r.sku : dim==='asin' ? r.store+'|'+r.asin : r.store+'|'+r.camp;
-      for(const r of rows.value){
-        if(!r.camp && dim==='camp') continue;
-        const inCur = r.ds>=csS && r.ds<=ceS, inPrev = r.ds>=psS && r.ds<=peS;
-        if(!inCur && !inPrev) continue;
-        const k=dimKeyOf(r);
-        let o=map[k];
-        if(!o){ o=map[k]={id:k,store:r.store,dimName:dim==='spu'?spuOf(r.sku):dim==='sku'?r.sku:dim==='asin'?(r.asin||'(无ASIN)'):(r.camp||'(未填活动)'),owner:storeOwner.value[r.store]||'-',
-          imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevOrders:0,campSet:new Set(),asins:new Set(),spus:new Set(),skus:new Set(),key:false,hasKey:false}; map[k]=o; }
-        if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
-        else { o.prevCost+=r.cost;o.prevSales+=r.sales;o.prevImp+=r.imp;o.prevOrders+=r.orders; }
-        if(dim==='camp' && r.camp) o.campSet.add(r.camp);
-        if(r.asin) o.asins.add(r.asin);
-        if(dim==='asin'){ o.spus.add(spuOf(r.sku)); if(r.sku) o.skus.add(r.sku); }
-        if(dim!=='camp'){ if(keySPUs.value.has(spuOf(r.sku))) o.key=true; }
-      }
-      const out=[];
+    // ===== 单次扫描聚合引擎（大数据不卡死：一遍算完4维度+日趋势+KPI，分片让出主线程） =====
+    const AGG = reactive({spu:[],sku:[],asin:[],camp:[]});
+    let BYDAY = {}, BYDAYP = {};
+    const computing = ref(false);
+    function newAgg(store, dimName, owner){
+      return { id:store+'|'+dimName, store, dimName, owner:owner||'-',
+        imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevClicks:0,
+        asins:new Set(),spus:new Set(),skus:new Set(),key:false,hasKey:false };
+    }
+    function feedAgg(o,r,inCur,inPrev){
+      if(inCur){ o.imp+=r.imp; o.clicks+=r.clicks; o.cost+=r.cost; o.orders+=r.orders; o.sales+=r.sales; }
+      else { o.prevCost+=r.cost; o.prevSales+=r.sales; o.prevImp+=r.imp; o.prevClicks+=r.clicks; }
+    }
+    function finAgg(map,dim){
+      const p=P, out=[];
       for(const k in map){ const o=map[k];
-        if(dim==='camp'){ o.hasKey=[...o.campSet].length===0 ? false : rows.value.some(r=>r.store===o.store && r.camp===o.dimName && keySPUs.value.has(spuOf(r.sku))); }
         o.ctr=o.imp>0?o.clicks/o.imp:0; o.cvr=o.clicks>0?o.orders/o.clicks:0;
         o.cpa=o.orders>0?o.cost/o.orders:0; o.acos=o.sales>0?o.cost/o.sales:0;
         o.lastAcos=o.prevSales>0?o.prevCost/o.prevSales:0;
@@ -557,6 +567,82 @@ const app = createApp({
         out.push(o);
       }
       return out;
+    }
+    async function computeAll(){
+      BYDAY={}; BYDAYP={};
+      if(!rows.value.length){
+        AGG.spu=[]; AGG.sku=[]; AGG.asin=[]; AGG.camp=[];
+        alertRows.value=[]; finishKpi(); return;
+      }
+      computing.value=true;
+      await new Promise(r=>setTimeout(r,30)); // 先让「计算中」遮罩画出来
+      const p=P;
+      const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
+      const bucket = days.value>62 ? 7 : 1;
+      const ks=keySPUs.value, ow=storeOwner.value;
+      const ms={spu:{},sku:{},asin:{},camp:{}};
+      const arr=rows.value, N=arr.length, CHUNK=30000;
+      for(let i=0;i<N;i++){
+        const r=arr[i];
+        const inCur=r.ds>=csS&&r.ds<=ceS;
+        const inPrev=!inCur && r.ds>=psS&&r.ds<=peS;
+        if(inCur){
+          const w = bucket>1 ? ds(weekStartOf(dFromDs(r.ds))) : r.ds;
+          const a=BYDAY[w]=BYDAY[w]||[0,0,0]; a[0]+=r.cost; a[1]+=r.orders; a[2]+=r.sales;
+        } else if(inPrev){
+          const w = bucket>1 ? ds(weekStartOf(dFromDs(r.ds))) : r.ds;
+          const a=BYDAYP[w]=BYDAYP[w]||[0,0]; a[0]+=r.cost; a[1]+=r.orders;
+        }
+        const spu=spuOf(r.sku), isKey=ks.has(spu), owner=ow[r.store]||'-';
+        // SPU
+        let k=r.store+'|'+spu, o=ms.spu[k];
+        if(!o){ o=ms.spu[k]=newAgg(r.store,spu,owner); }
+        feedAgg(o,r,inCur,inPrev);
+        if(r.asin) o.asins.add(r.asin);
+        if(isKey) o.key=true;
+        // SKU
+        k=r.store+'|'+r.sku; o=ms.sku[k];
+        if(!o){ o=ms.sku[k]=newAgg(r.store,r.sku,owner); }
+        feedAgg(o,r,inCur,inPrev);
+        if(r.asin) o.asins.add(r.asin);
+        if(isKey) o.key=true;
+        // ASIN
+        k=r.store+'|'+(r.asin||'(无ASIN)'); o=ms.asin[k];
+        if(!o){ o=ms.asin[k]=newAgg(r.store, r.asin||'(无ASIN)', owner); }
+        feedAgg(o,r,inCur,inPrev);
+        if(spu) o.spus.add(spu);
+        if(r.sku) o.skus.add(r.sku);
+        if(isKey) o.key=true;
+        // 广告活动
+        if(r.camp){
+          k=r.store+'|'+r.camp; o=ms.camp[k];
+          if(!o){ o=ms.camp[k]=newAgg(r.store,r.camp,owner); }
+          feedAgg(o,r,inCur,inPrev);
+          if(r.asin) o.asins.add(r.asin);
+          if(isKey) o.hasKey=true;
+        }
+        if((i+1)%CHUNK===0) await new Promise(r=>setTimeout(r,0)); // 分片让浏览器喘息，页面永不卡死
+      }
+      AGG.spu=finAgg(ms.spu,'spu'); AGG.sku=finAgg(ms.sku,'sku');
+      AGG.asin=finAgg(ms.asin,'asin'); AGG.camp=finAgg(ms.camp,'camp');
+      alertRows.value = AGG[alertDim.value]||[];
+      computing.value=false;
+      finishKpi();
+    }
+    function finishKpi(){
+      const wsp=AGG.spu, wsk=AGG.sku, wsc=AGG.camp;
+      kpi.cost=0; kpi.orders=0; kpi.sales=0; kpi.prevCost=0; kpi.prevOrders=0; kpi.prevSales=0; kpi.prevImp=0; kpi.prevClicks=0; kpi.imp=0; kpi.clicks=0;
+      kpi.alertS=0; kpi.alertK=0; kpi.alertC=0; kpi.noAds=0; kpi.pending=0;
+      for(const x of wsp){ kpi.cost+=x.cost; kpi.orders+=x.orders; kpi.sales+=x.sales; kpi.prevCost+=x.prevCost; kpi.prevOrders+=x.prevOrders; kpi.prevSales+=x.prevSales; kpi.prevImp+=x.prevImp; kpi.prevClicks+=x.prevClicks; kpi.imp+=x.imp; kpi.clicks+=x.clicks;
+        if(x.warn!=='正常'){ kpi.alertS++; if(!actions.value[x.id]) kpi.pending++; } if(x.warn==='重点品未投放') kpi.noAds++; }
+      for(const x of wsk){ if(x.warn!=='正常'){ kpi.alertK++; if(!actions.value[x.id]) kpi.pending++; } if(x.warn==='重点品未投放') kpi.noAds++; }
+      for(const x of wsc){ if(x.warn!=='正常'){ kpi.alertC++; if(!actions.value[x.id]) kpi.pending++; } }
+      kpi.acos=kpi.sales>0?kpi.cost/kpi.sales:0;
+      kpi.prevAcos=kpi.prevSales>0?kpi.prevCost/kpi.prevSales:0;
+      kpi.costHb=kpi.prevCost>0?(kpi.cost-kpi.prevCost)/kpi.prevCost:0;
+      kpi.ctr=kpi.imp>0?kpi.clicks/kpi.imp:0; kpi.cvr=kpi.clicks>0?kpi.orders/kpi.clicks:0;
+      kpi.cpa=kpi.orders>0?kpi.cost/kpi.orders:0; kpi.roas=kpi.cost>0?kpi.sales/kpi.cost:0;
+      nextTick(drawCharts);
     }
 
     const alertRows = ref([]);
@@ -572,6 +658,9 @@ const app = createApp({
       return d;
     });
     function onSort({prop,order}){ sortState.prop=prop; sortState.order=order; }
+    const pg = reactive({page:1, size:100});
+    const pagedRows = computed(()=>{ const f=filtered.value; return f.slice((pg.page-1)*pg.size, pg.page*pg.size); });
+    watch(filtered, ()=>{ pg.page=1; });
     function resetFilter(){ fOwner.value=fStore.value=fWarn.value=qText.value=''; fOnlyAlert.value=true; }
 
     function exportExcel(){
@@ -619,7 +708,7 @@ const app = createApp({
       actVisible.value=false;
       ElementPlus.ElMessage.success('处理记录已保存，可在"处理记录"页复查效果');
     }
-    function curOf(rec){ const list=aggregate(rec.dim||'spu'); return list.find(x=>x.store===rec.store && String(x.dimName)===String(rec.dimName))||null; }
+    function curOf(rec){ const list=AGG[rec.dim||'spu']||[]; return list.find(x=>x.store===rec.store && String(x.dimName)===String(rec.dimName))||null; }
     function verdict(rec,cur){
       if(!cur) return {t:'无当期数据', c:'w-gray'};
       if(cur.warn==='正常' && rec.snap.warn!=='正常') return {t:'✅ 已恢复正常', c:'w-green'};
@@ -664,25 +753,8 @@ const app = createApp({
       drillTitle.value=row.store+' / '+row.dimName+' → '+(alertDim.value==='asin'?'广告活动明细':'SKU明细（含ASIN）')+' ｜ 区间 '+fmtD(curStart.value)+' ~ '+fmtD(curEnd.value)+' ｜ 本区间预警：'+row.warn;
       drillVisible.value=true;
     }
-    function refreshAll(){
-      alertRows.value = aggregate(alertDim.value);
-      const wsp=aggregate('spu'), wsk=aggregate('sku'), wsc=aggregate('camp');
-      kpi.cost=wsp.reduce((s,x)=>s+x.cost,0); kpi.orders=wsp.reduce((s,x)=>s+x.orders,0); kpi.sales=wsp.reduce((s,x)=>s+x.sales,0);
-      kpi.acos=kpi.sales>0?kpi.cost/kpi.sales:0;
-      kpi.prevCost=wsp.reduce((s,x)=>s+x.prevCost,0); kpi.prevOrders=wsp.reduce((s,x)=>s+x.prevOrders,0); kpi.prevSales=wsp.reduce((s,x)=>s+x.prevSales,0);
-      kpi.prevAcos=kpi.prevSales>0?kpi.prevCost/kpi.prevSales:0;
-      kpi.costHb=kpi.prevCost>0?(kpi.cost-kpi.prevCost)/kpi.prevCost:0;
-      kpi.alertS=wsp.filter(x=>x.warn!=='正常').length; kpi.alertK=wsk.filter(x=>x.warn!=='正常').length;
-      kpi.alertC=wsc.filter(x=>x.warn!=='正常').length;
-      kpi.noAds=wsp.filter(x=>x.warn==='重点品未投放').length+wsk.filter(x=>x.warn==='重点品未投放').length;
-      kpi.imp=wsp.reduce((s,x)=>s+x.imp,0); kpi.clicks=wsp.reduce((s,x)=>s+x.clicks,0);
-      kpi.prevImp=wsp.reduce((s,x)=>s+x.prevImp,0); kpi.prevClicks=wsp.reduce((s,x)=>s+x.prevClicks,0);
-      kpi.ctr=kpi.imp>0?kpi.clicks/kpi.imp:0; kpi.cvr=kpi.clicks>0?kpi.orders/kpi.clicks:0;
-      kpi.cpa=kpi.orders>0?kpi.cost/kpi.orders:0; kpi.roas=kpi.cost>0?kpi.sales/kpi.cost:0;
-      kpi.pending=[...wsp,...wsk,...wsc].filter(x=>x.warn!=='正常'&&!actions.value[x.id]).length;
-      nextTick(drawCharts);
-    }
-    watch(alertDim, refreshAll);
+    async function refreshAll(){ await computeAll(); }
+    watch(alertDim, ()=>{ alertRows.value = AGG[alertDim.value]||[]; });
     watch(cmpMode, ()=>{ localStorage.setItem('adg_cmp',cmpMode.value); refreshAll(); });
 
     let CH={};
@@ -691,14 +763,7 @@ const app = createApp({
       try{
         if(page.value!=='dash' || !curStart.value) return;
         const bucket = days.value>62 ? 7 : 1;
-        const csS=ds(curStart.value), ceS=ds(curEnd.value);
-        const byDay={};
-        for(const r of rows.value){ if(r.ds<csS||r.ds>ceS) continue; const w = bucket>1 ? ds(weekStartOf(dFromDs(r.ds))) : r.ds;
-          const a=byDay[w]=byDay[w]||[0,0,0]; a[0]+=r.cost; a[1]+=r.orders; a[2]+=r.sales; }
-        const psS=ds(prevStart.value), peS=ds(prevEnd.value);
-        const byDayP={};
-        for(const r of rows.value){ if(r.ds<psS||r.ds>peS) continue; const w = bucket>1 ? ds(weekStartOf(dFromDs(r.ds))) : r.ds;
-          const a=byDayP[w]=byDayP[w]||[0,0]; a[0]+=r.cost; a[1]+=r.orders; }
+        const byDay=BYDAY, byDayP=BYDAYP;
         const labels=[],costS=[],ordS=[],acosS=[],prevCostS=[];
         let d=new Date(curStart.value);
         while(d<=curEnd.value){
@@ -717,23 +782,23 @@ const app = createApp({
         mk('ch-trend').setOption({ tooltip:{trigger:'axis'}, legend:{data:['本区间花费$','对比区间花费$','订单','ACOS%']},
           xAxis:{type:'category',data:labels}, yAxis:[{type:'value'},{type:'value',axisLabel:{formatter:'{value}%'}}],
           series:[{name:'本区间花费$',type:'bar',data:costS,itemStyle:{color:'#2563eb'}},{name:'对比区间花费$',type:'bar',data:prevCostS,itemStyle:{color:'#93c5fd'}},{name:'订单',type:'line',data:ordS,itemStyle:{color:'#16a34a'}},{name:'ACOS%',type:'line',yAxisIndex:1,data:acosS,itemStyle:{color:'#dc2626'}}]});
-        const ow={}; for(const x of aggregate('spu')){ const o=x.owner; ow[o]=ow[o]||{cost:0,al:0}; ow[o].cost+=x.cost; if(x.warn!=='正常')ow[o].al++; }
+        const ow={}; for(const x of AGG.spu){ const o=x.owner; ow[o]=ow[o]||{cost:0,al:0}; ow[o].cost+=x.cost; if(x.warn!=='正常')ow[o].al++; }
         mk('ch-owner').setOption({ tooltip:{trigger:'axis'}, legend:{data:['本区间花费$','异常SPU数']},
           xAxis:{type:'category',data:Object.keys(ow)}, yAxis:[{type:'value'},{type:'value'}],
           series:[{name:'本区间花费$',type:'bar',data:Object.values(ow).map(x=>+x.cost.toFixed(2)),itemStyle:{color:'#2563eb'}},{name:'异常SPU数',type:'bar',yAxisIndex:1,data:Object.values(ow).map(x=>x.al),itemStyle:{color:'#dc2626'}}]});
-        const dist={}; for(const x of aggregate('spu')) if(x.warn!=='正常') dist[x.warn]=(dist[x.warn]||0)+1;
+        const dist={}; for(const x of AGG.spu) if(x.warn!=='正常') dist[x.warn]=(dist[x.warn]||0)+1;
         mk('ch-pie').setOption({ tooltip:{}, legend:{bottom:0,type:'scroll'},
           series:[{type:'pie',radius:['35%','62%'],data:Object.entries(dist).map(([n,v])=>({name:n,value:v})),label:{formatter:'{b}: {c}'}}]});
       }catch(e){ console.warn('chart err', e); }
     }
 
     const storeRank = computed(()=>{
-      const m={}; for(const x of aggregate('spu')){ const s=x.store; m[s]=m[s]||{store:s,owner:x.owner,imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,alerts:0,noAds:0}; m[s].imp+=x.imp; m[s].clicks+=x.clicks; m[s].cost+=x.cost; m[s].orders+=x.orders; m[s].sales+=x.sales; m[s].prevCost+=x.prevCost; if(x.warn!=='正常')m[s].alerts++; if(x.warn==='重点品未投放')m[s].noAds++; }
+      const m={}; for(const x of AGG.spu){ const s=x.store; m[s]=m[s]||{store:s,owner:x.owner,imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,alerts:0,noAds:0}; m[s].imp+=x.imp; m[s].clicks+=x.clicks; m[s].cost+=x.cost; m[s].orders+=x.orders; m[s].sales+=x.sales; m[s].prevCost+=x.prevCost; if(x.warn!=='正常')m[s].alerts++; if(x.warn==='重点品未投放')m[s].noAds++; }
       return Object.values(m).map(x=>({...x,ctr:x.imp>0?x.clicks/x.imp:0,cvr:x.clicks>0?x.orders/x.clicks:0,cpa:x.orders>0?x.cost/x.orders:0,
         acos:x.sales>0?x.cost/x.sales:0,roas:x.cost>0?x.sales/x.cost:0,costHb:x.prevCost>0?(x.cost-x.prevCost)/x.prevCost:0})).sort((a,b)=>b.cost-a.cost);
     });
     const ownerAgg = computed(()=>{
-      const m={}; for(const x of aggregate('spu')){ const o=x.owner; let a=m[o]=m[o]||{owner:o,stores:new Set(),imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,al:0,noAds:0};
+      const m={}; for(const x of AGG.spu){ const o=x.owner; let a=m[o]=m[o]||{owner:o,stores:new Set(),imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,al:0,noAds:0};
         a.stores.add(x.store); a.imp+=x.imp; a.clicks+=x.clicks; a.cost+=x.cost; a.orders+=x.orders; a.sales+=x.sales; a.prevCost+=x.prevCost; a.prevSales+=x.prevSales; if(x.warn!=='正常')a.al++; if(x.warn==='重点品未投放')a.noAds++; }
       return Object.values(m).map(a=>({...a,storeN:a.stores.size,storesText:[...a.stores].join('、'),
         ctr:a.imp>0?a.clicks/a.imp:0,cvr:a.clicks>0?a.orders/a.clicks:0,cpa:a.orders>0?a.cost/a.orders:0,
@@ -757,11 +822,24 @@ const app = createApp({
         camp:String(g('广告活动名称')||'').trim(), price:num(g('价格')), imp:num(g('曝光')), clicks:num(g('点击')),
         cost:num(g('花费')), orders:num(g('订单')), sales:num(g('销售额')) };
     }
-    async function afterImport(){
+    // ===== 导入（追加模式：按 日期+店铺+SKU+ASIN+活动 去重覆盖，旧月份保留） =====
+    const importMode = ref('append'); // append 追加（默认） | replace 全量替换
+    function keyOfRow(r){ return r.ds+'|'+r.store+'|'+r.sku+'|'+r.asin+'|'+r.camp; }
+    function commitRows(norm){
+      if(importMode.value==='replace'){ rows.value=norm; return {replaced:true}; }
+      // 追加语义：新文件里出现的键，把库里旧的同键行删掉，再原样并入新行
+      // （文件内部原样保留，与Excel对账口径一致；重复导入同一文件=替换，结果不变，幂等）
+      const s=new Set(norm.map(keyOfRow));
+      const keep = rows.value.filter(r=>!s.has(keyOfRow(r)));
+      rows.value = keep.concat(norm);
+      return {replaced:false};
+    }
+    async function afterImport(info){
       importing.value=false;
-      await idb.set('rows',JSON.parse(JSON.stringify(rows.value)));
+      await idb.set('rows',rows.value);
       await idb.set('rowsV','3');
-      ElementPlus.ElMessage.success('导入成功：'+rows.value.length.toLocaleString()+' 行，已自动选中数据时间范围');
+      const modeTip = info&&info.replaced ? '（全量替换）' : '（追加导入：已自动去重，旧的月份保留）';
+      ElementPlus.ElMessage.success('导入成功：共 '+rows.value.length.toLocaleString()+' 行 '+modeTip);
       autoRange(); refreshAll();
     }
     async function onFile(e){
@@ -769,8 +847,8 @@ const app = createApp({
       try{
         const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
         const arr=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-        rows.value=arr.map(normRow).filter(Boolean);
-        await afterImport();
+        const info=commitRows(arr.map(normRow).filter(Boolean));
+        await afterImport(info);
       }catch(err){ ElementPlus.ElMessage.error('解析失败：'+err.message); importing.value=false; }
       e.target.value='';
     }
@@ -778,8 +856,20 @@ const app = createApp({
       if(!pasteText.value.trim()) return; importing.value=true;
       const wb=XLSX.read(pasteText.value,{type:'string'});
       const arr=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      rows.value=arr.map(normRow).filter(Boolean);
-      pasteText.value=''; await afterImport();
+      const info=commitRows(arr.map(normRow).filter(Boolean));
+      pasteText.value=''; await afterImport(info);
+    }
+    // 按日期范围删除（想重导某个月时用）
+    const delRange = ref(null);
+    async function delRowsRange(){
+      if(!delRange.value) return ElementPlus.ElMessage.warning('先选择要删除的日期范围');
+      const s=ds(new Date(delRange.value[0])), e=ds(new Date(delRange.value[1]));
+      const before=rows.value.length;
+      rows.value = rows.value.filter(r=>!(r.ds>=s&&r.ds<=e));
+      const n=before-rows.value.length;
+      await idb.set('rows',rows.value);
+      ElementPlus.ElMessage.success('已删除 '+s+' ~ '+e+' 共 '+n.toLocaleString()+' 行，可重新导入该区间数据');
+      autoRange(); refreshAll();
     }
     async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); ElementPlus.ElMessage.info('已清空'); }
 
@@ -826,7 +916,7 @@ const app = createApp({
     return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
       range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,exportExcel,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
-      onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass };
+      onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing };
   }
 });
 app.config.errorHandler = (err)=>showErr(err && (err.message||err));
