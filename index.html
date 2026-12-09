@@ -86,7 +86,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.2</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.3</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -573,7 +573,7 @@ const app = createApp({
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
 
-    return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,saveParams,
+    return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
       selWeek,weekStart,weekEnd,fmtD,refreshAll,kpi,storeRank,alertPeriod,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,
       resetFilter,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,
       onFile,importPaste,pasteText,importing,clearData,newUser,addUser,delUser,resetPass };
