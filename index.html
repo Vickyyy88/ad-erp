@@ -86,7 +86,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.1</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.2</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -334,7 +334,7 @@ const DEFAULT_P = {
   month: {acosK:.30,acosN:.45,spike:1.5,minCost:30,clickK:80,clickN:120,costK:150,costN:100,impThr:600,cpaMul:3,budget:120,longM:3},
 };
 
-createApp({
+const app = createApp({
   setup(){
     // ===== 状态 =====
     const session = ref(null);
@@ -492,6 +492,7 @@ createApp({
       const dist={}; for(const x of aggregate('week','spu')) if(x.warn!=='正常') dist[x.warn]=(dist[x.warn]||0)+1;
       mk('ch-pie').setOption({ tooltip:{}, legend:{bottom:0,type:'scroll'},
         series:[{type:'pie',radius:['35%','62%'],data:Object.entries(dist).map(([n,v])=>({name:n,value:v})),label:{formatter:'{b}: {c}'}}]});
+      }catch(e){ console.warn('chart err', e); }
     }
 
     const storeRank = computed(()=>{
@@ -590,7 +591,7 @@ function showErr(msg){
       '<pre id="err-msg" style="white-space:pre-wrap;color:#606266;max-height:200px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:6px;font-size:12px;"></pre>'+
       '<div style="margin-top:16px;display:flex;gap:10px;">'+
       '<button onclick="location.reload()" style="padding:8px 16px;border:1px solid #dcdfe6;border-radius:6px;background:#fff;cursor:pointer;">刷新重试</button>'+
-      '<button onclick="localStorage.clear();indexedDB.deleteDatabase('adg-erp');location.reload();" style="padding:8px 16px;border:none;border-radius:6px;background:#f56c6c;color:#fff;cursor:pointer;">清除本地数据并重启</button>'+
+      '<button onclick="localStorage.clear();indexedDB.deleteDatabase("adg-erp");location.reload();" style="padding:8px 16px;border:none;border-radius:6px;background:#f56c6c;color:#fff;cursor:pointer;">清除本地数据并重启</button>'+
       '</div></div>';
     document.body.appendChild(d); }
   const m = document.getElementById('err-msg'); if(m) m.textContent = String(msg);
