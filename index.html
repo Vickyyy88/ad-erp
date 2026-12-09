@@ -87,7 +87,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.6</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.7</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -105,7 +105,7 @@
       <template v-if="page==='dash'">
         <div class="page-title">管理驾驶舱</div>
         <div class="page-desc"><el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="x" @change="refreshAll" style="width:280px"></el-date-picker>
-          <el-tag style="margin-left:10px" effect="plain">共 {{days}} 天 ｜ 自动对比上一周期：{{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag></div>
+          <el-tag style="margin-left:10px" effect="plain">统计 {{fmtD(curStart)}} ~ {{fmtD(curEnd)}}（含首尾共 {{days}} 天）｜ 对比：{{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag></div>
         <div class="kpi-row">
           <div class="kpi-card"><div class="label">本区间广告花费</div><div class="value blue">${{fmtN(kpi.cost)}}</div><div class="delta">上区间 ${{fmtN(kpi.prevCost)}} ｜ 环比 <span :class="kpi.costHb>0.3?'warn-red':''">{{pct(kpi.costHb)}}</span></div></div>
           <div class="kpi-card"><div class="label">本区间订单 / 销售额</div><div class="value">{{fmtN(kpi.orders)}} 单 / ${{fmtN(kpi.sales)}}</div><div class="delta">上区间 {{fmtN(kpi.prevOrders)}} 单 / ${{fmtN(kpi.prevSales)}}</div></div>
@@ -187,7 +187,7 @@
         <div class="page-desc">红色=需立即处理；黄色=关注；灰白=正常/无需处理</div>
         <div class="toolbar">
           <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始" end-placeholder="结束" value-format="x" @change="refreshAll" style="width:250px"></el-date-picker>
-          <el-tag effect="plain">共 {{days}} 天 ｜ 对比 {{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag>
+          <el-tag effect="plain">统计 {{fmtD(curStart)}} ~ {{fmtD(curEnd)}}（含首尾）｜ 对比 {{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag>
           <el-tabs v-model="alertDim" style="margin-left:10px">
             <el-tab-pane label="SPU维度" name="spu"></el-tab-pane>
             <el-tab-pane label="SKU维度" name="sku"></el-tab-pane>
@@ -399,8 +399,8 @@ const app = createApp({
     const _td = new Date(); _td.setHours(0,0,0,0);
     const range = ref([_td.getTime()-13*86400000, _td.getTime()-7*86400000]);
     const alertDim = ref('spu');
-    const curStart = computed(()=> new Date(range.value[0]));
-    const curEnd = computed(()=> new Date(range.value[1]));
+    const curStart = computed(()=>{ const d=new Date(range.value[0]); d.setHours(0,0,0,0); return d; });
+    const curEnd = computed(()=>{ const d=new Date(range.value[1]); d.setHours(0,0,0,0); return d; });
     const days = computed(()=> Math.round((range.value[1]-range.value[0])/86400000)+1);
     const prevEnd = computed(()=> addDays(curStart.value,-1));
     const prevStart = computed(()=> addDays(prevEnd.value,-(days.value-1)));
