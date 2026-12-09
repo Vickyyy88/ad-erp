@@ -65,6 +65,7 @@
   textarea { padding:8px; border:1px solid #dcdfe6; border-radius:6px; font-size:13px; font-family:inherit; resize:vertical; }
   textarea:focus { border-color:#2f6bff; outline:none; }
   .hint { margin-top:6px; font-size:12px; color:#909399; }
+  .delta { margin-top:6px; font-size:12px; color:#909399; }
 </style>
 </head>
 <body>
@@ -86,7 +87,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.5</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#4d8bff">v1.6</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -103,19 +104,19 @@
       <!-- ========== 管理驾驶舱 ========== -->
       <template v-if="page==='dash'">
         <div class="page-title">管理驾驶舱</div>
-        <div class="page-desc">周期：<el-date-picker v-model="selWeek" type="date" placeholder="选择周开始(周五)" style="width:180px" @change="refreshAll"></el-date-picker>
-          <el-tag style="margin-left:10px" effect="plain">本周 {{fmtD(weekStart)}} ~ {{fmtD(weekEnd)}}</el-tag></div>
+        <div class="page-desc"><el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="x" @change="refreshAll" style="width:280px"></el-date-picker>
+          <el-tag style="margin-left:10px" effect="plain">共 {{days}} 天 ｜ 自动对比上一周期：{{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag></div>
         <div class="kpi-row">
-          <div class="kpi-card"><div class="label">本周广告花费</div><div class="value blue">${{fmtN(kpi.cost)}}</div></div>
-          <div class="kpi-card"><div class="label">本周订单 / 销售额</div><div class="value">{{fmtN(kpi.orders)}} 单 / ${{fmtN(kpi.sales)}}</div></div>
-          <div class="kpi-card"><div class="label">本周 ACOS</div><div class="value" :class="kpi.acos>0.4?'red':'green'">{{pct(kpi.acos)}}</div></div>
+          <div class="kpi-card"><div class="label">本区间广告花费</div><div class="value blue">${{fmtN(kpi.cost)}}</div><div class="delta">上区间 ${{fmtN(kpi.prevCost)}} ｜ 环比 <span :class="kpi.costHb>0.3?'warn-red':''">{{pct(kpi.costHb)}}</span></div></div>
+          <div class="kpi-card"><div class="label">本区间订单 / 销售额</div><div class="value">{{fmtN(kpi.orders)}} 单 / ${{fmtN(kpi.sales)}}</div><div class="delta">上区间 {{fmtN(kpi.prevOrders)}} 单 / ${{fmtN(kpi.prevSales)}}</div></div>
+          <div class="kpi-card"><div class="label">本区间 ACOS</div><div class="value" :class="kpi.acos>0.4?'red':'green'">{{pct(kpi.acos)}}</div><div class="delta">上区间 {{pct(kpi.prevAcos)}}</div></div>
           <div class="kpi-card"><div class="label">异常 SPU / SKU / 活动</div><div class="value red">{{kpi.alertS}} / {{kpi.alertK}} / {{kpi.alertC}}</div></div>
           <div class="kpi-card"><div class="label">重点品未投放</div><div class="value red">{{kpi.noAds}}</div></div>
         </div>
-        <div class="card"><h3>近 8 周趋势（花费/订单/ACOS）</h3><div id="ch-trend" class="chart"></div></div>
+        <div class="card"><h3>区间趋势（花费/订单/ACOS，超过62天自动按周汇总）</h3><div id="ch-trend" class="chart"></div></div>
         <div class="grid-2">
-          <div class="card"><h3>各运营：本周花费 vs 异常数量</h3><div id="ch-owner" class="chart"></div></div>
-          <div class="card"><h3>异常类型分布（本周）</h3><div id="ch-pie" class="chart"></div></div>
+          <div class="card"><h3>各运营：本区间花费 vs 异常数量</h3><div id="ch-owner" class="chart"></div></div>
+          <div class="card"><h3>异常类型分布（本区间）</h3><div id="ch-pie" class="chart"></div></div>
         </div>
         <div class="card">
           <h3>店铺排行（按本周花费）</h3>
@@ -155,31 +156,16 @@
       <template v-if="page==='params'">
         <div class="page-title">参数维护</div>
         <div class="page-desc">这里是你唯一需要维护的地方，改完点底部"保存全部参数"生效</div>
-        <div class="grid-2">
-          <div class="card">
-            <h3>周度参数</h3>
-            <div class="prow"><label>ACOS上限（重点/非重点）</label><input type="number" step="0.05" v-model.number="P.week.acosK"><input type="number" step="0.05" v-model.number="P.week.acosN"></div>
-            <div class="prow"><label>ACOS飙升环比倍数</label><input type="number" step="0.1" v-model.number="P.week.spike"></div>
-            <div class="prow"><label>ACOS判定最低花费$</label><input type="number" step="5" v-model.number="P.week.minCost"></div>
-            <div class="prow"><label>点击无转化阈值（重/非）</label><input type="number" v-model.number="P.week.clickK"><input type="number" v-model.number="P.week.clickN"></div>
-            <div class="prow"><label>高花费阈值$（重/非）</label><input type="number" v-model.number="P.week.costK"><input type="number" v-model.number="P.week.costN"></div>
-            <div class="prow"><label>无点击曝光阈值</label><input type="number" v-model.number="P.week.impThr"></div>
-            <div class="prow"><label>CPA倍数(×客单价)</label><input type="number" step="0.5" v-model.number="P.week.cpaMul"></div>
-            <div class="prow"><label>重点品周预算$</label><input type="number" v-model.number="P.week.budget"></div>
-            <div class="prow"><label>长期无花费（周）</label><input type="number" v-model.number="P.week.longW"></div>
-          </div>
-          <div class="card">
-            <h3>月度参数</h3>
-            <div class="prow"><label>ACOS上限（重点/非重点）</label><input type="number" step="0.05" v-model.number="P.month.acosK"><input type="number" step="0.05" v-model.number="P.month.acosN"></div>
-            <div class="prow"><label>ACOS飙升环比倍数</label><input type="number" step="0.1" v-model.number="P.month.spike"></div>
-            <div class="prow"><label>ACOS判定最低花费$</label><input type="number" step="10" v-model.number="P.month.minCost"></div>
-            <div class="prow"><label>点击无转化阈值（重/非）</label><input type="number" v-model.number="P.month.clickK"><input type="number" v-model.number="P.month.clickN"></div>
-            <div class="prow"><label>高花费阈值$（重/非）</label><input type="number" v-model.number="P.month.costK"><input type="number" v-model.number="P.month.costN"></div>
-            <div class="prow"><label>无点击曝光阈值</label><input type="number" v-model.number="P.month.impThr"></div>
-            <div class="prow"><label>CPA倍数(×客单价)</label><input type="number" step="0.5" v-model.number="P.month.cpaMul"></div>
-            <div class="prow"><label>重点品月预算$</label><input type="number" v-model.number="P.month.budget"></div>
-            <div class="prow"><label>长期无花费（月）</label><input type="number" v-model.number="P.month.longM"></div>
-          </div>
+        <div class="card" style="max-width:660px">
+          <h3>预警参数（适用所有时间段）</h3>
+          <div class="prow"><label>ACOS上限（重点/非重点）</label><input type="number" step="0.05" v-model.number="P.acosK"><input type="number" step="0.05" v-model.number="P.acosN"></div>
+          <div class="prow"><label>ACOS飙升环比倍数</label><input type="number" step="0.1" v-model.number="P.spike"></div>
+          <div class="prow"><label>ACOS判定最低花费$</label><input type="number" step="5" v-model.number="P.minCost"></div>
+          <div class="prow"><label>点击无转化阈值（重/非）</label><input type="number" v-model.number="P.clickK"><input type="number" v-model.number="P.clickN"></div>
+          <div class="prow"><label>高花费阈值$（重/非）</label><input type="number" v-model.number="P.costK"><input type="number" v-model.number="P.costN"></div>
+          <div class="prow"><label>无点击曝光阈值</label><input type="number" v-model.number="P.impThr"></div>
+          <div class="prow"><label>CPA倍数(×客单价)</label><input type="number" step="0.5" v-model.number="P.cpaMul"></div>
+          <div class="hint" style="margin-top:10px">说明：所有"环比/对比"自动取<b>上一个等长区间</b>（例：选 11/1~11/12 共12天 → 对比 10/20~10/31）；<br>长期无花费 = 本区间与上区间都无花费且无曝光；ACOS飙升 = 超上限且比上区间涨超过倍数。</div>
         </div>
         <div class="grid-2">
           <div class="card">
@@ -200,10 +186,8 @@
         <div class="page-title">预警中心</div>
         <div class="page-desc">红色=需立即处理；黄色=关注；灰白=正常/无需处理</div>
         <div class="toolbar">
-          <el-radio-group v-model="alertPeriod" @change="refreshAll">
-            <el-radio-button value="week">周度</el-radio-button>
-            <el-radio-button value="month">月度</el-radio-button>
-          </el-radio-group>
+          <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始" end-placeholder="结束" value-format="x" @change="refreshAll" style="width:250px"></el-date-picker>
+          <el-tag effect="plain">共 {{days}} 天 ｜ 对比 {{fmtD(prevStart)}} ~ {{fmtD(prevEnd)}}</el-tag>
           <el-tabs v-model="alertDim" style="margin-left:10px">
             <el-tab-pane label="SPU维度" name="spu"></el-tab-pane>
             <el-tab-pane label="SKU维度" name="sku"></el-tab-pane>
@@ -243,8 +227,8 @@
             <el-table-column label="CVR" width="70" align="right" sortable prop="cvr"><template #default="s">{{pct(s.row.cvr)}}</template></el-table-column>
             <el-table-column label="CPA$" width="80" align="right" sortable prop="cpa"><template #default="s">{{s.row.cpa?fmtN(s.row.cpa):'-'}}</template></el-table-column>
             <el-table-column label="ACOS" width="80" align="right" sortable prop="acos"><template #default="s"><span :class="s.row.acos>0.4?'warn-red':''">{{pct(s.row.acos)}}</span></template></el-table-column>
-            <el-table-column label="上周花费$" width="90" align="right" sortable prop="lastCost"><template #default="s"><span class="num">{{fmtN(s.row.lastCost)}}</span></template></el-table-column>
-            <el-table-column label="上周ACOS" width="85" align="right" sortable prop="lastAcos"><template #default="s">{{pct(s.row.lastAcos)}}</template></el-table-column>
+            <el-table-column label="上区间花费$" width="95" align="right" sortable prop="lastCost"><template #default="s"><span class="num">{{fmtN(s.row.lastCost)}}</span></template></el-table-column>
+            <el-table-column label="上区间ACOS" width="90" align="right" sortable prop="lastAcos"><template #default="s">{{pct(s.row.lastAcos)}}</template></el-table-column>
             <el-table-column label="花费环比" width="85" align="right" sortable prop="costHb"><template #default="s"><span :class="s.row.costHb>0.5?'warn-red':''">{{pct(s.row.costHb)}}</span></template></el-table-column>
             <el-table-column label="预警" width="120" sortable prop="warn"><template #default="s"><span class="warn-tag" :class="warnCls(s.row.warn)">{{s.row.warn}}</span></template></el-table-column>
             <el-table-column label="优化建议" min-width="220"><template #default="s"><span style="font-size:12px">{{suggest(s.row)}}</span></template></el-table-column>
@@ -302,6 +286,7 @@
             <el-table-column prop="store" label="店铺" width="100"></el-table-column>
             <el-table-column label="维度" width="60"><template #default="s">{{dimLabel(s.row.dim)}}</template></el-table-column>
             <el-table-column prop="dimName" label="对象" min-width="115" show-overflow-tooltip></el-table-column>
+            <el-table-column label="处理时区间" width="185"><template #default="s"><span style="font-size:12px">{{s.row.rangeStart?(fmtD(new Date(s.row.rangeStart))+' ~ '+fmtD(new Date(s.row.rangeEnd))):'-'}}</span></template></el-table-column>
             <el-table-column prop="action" label="动作" width="92"></el-table-column>
             <el-table-column prop="note" label="处理说明" min-width="150" show-overflow-tooltip></el-table-column>
             <el-table-column label="当时（处理前）" width="165"><template #default="s"><span style="font-size:12px">{{s.row.snap.warn}} ｜ ACOS {{pct(s.row.snap.acos)}} ｜ ${{fmtN(s.row.snap.cost)}}</span></template></el-table-column>
@@ -387,10 +372,7 @@ function addDays(d,n){ return new Date(d.getTime()+n*86400000); }
 function iso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function monthKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
-const DEFAULT_P = {
-  week:  {acosK:.30,acosN:.45,spike:1.5,minCost:10,clickK:20,clickN:30,costK:50,costN:30,impThr:200,cpaMul:3,budget:30,longW:4},
-  month: {acosK:.30,acosN:.45,spike:1.5,minCost:30,clickK:80,clickN:120,costK:150,costN:100,impThr:600,cpaMul:3,budget:120,longM:3},
-};
+const DEFAULT_P = {acosK:.30,acosN:.45,spike:1.5,minCost:10,clickK:20,clickN:30,costK:50,costN:30,impThr:200,cpaMul:3};
 
 const app = createApp({
   setup(){
@@ -405,9 +387,7 @@ const app = createApp({
 
     const rows = ref([]);
     let _savedP = LS.get('adg_params', null);
-    let _baseP = JSON.parse(JSON.stringify(DEFAULT_P));
-    const P = reactive(_savedP && _savedP.week ? Object.assign(_baseP, _savedP,
-      {week:Object.assign({},DEFAULT_P.week,_savedP.week||{}), month:Object.assign({},DEFAULT_P.month,_savedP.month||{})}) : _baseP);
+    const P = reactive(Object.assign({}, DEFAULT_P, (_savedP && _savedP.week) ? _savedP.week : (_savedP || {})));
     let _ks = LS.get('adg_keyspus', []); if(!Array.isArray(_ks)) _ks = [];
     const keySPUs = ref(new Set(_ks));
     let _ow = LS.get('adg_owner', {}); if(typeof _ow!=='object' || !_ow) _ow = {};
@@ -416,7 +396,20 @@ const app = createApp({
     const actions = ref(_ac);
     const keySpuText = ref([...keySPUs.value].join('\n'));
     const ownerText = ref(Object.entries(storeOwner.value).map(([k,v])=>k+','+v).join('\n'));
-    const selWeek = ref(null); const alertPeriod = ref('week'); const alertDim = ref('spu');
+    const _td = new Date(); _td.setHours(0,0,0,0);
+    const range = ref([_td.getTime()-13*86400000, _td.getTime()-7*86400000]);
+    const alertDim = ref('spu');
+    const curStart = computed(()=> new Date(range.value[0]));
+    const curEnd = computed(()=> new Date(range.value[1]));
+    const days = computed(()=> Math.round((range.value[1]-range.value[0])/86400000)+1);
+    const prevEnd = computed(()=> addDays(curStart.value,-1));
+    const prevStart = computed(()=> addDays(prevEnd.value,-(days.value-1)));
+    function autoRange(){
+      if(!rows.value.length) return;
+      let mn=Infinity, mx=-Infinity;
+      for(const r of rows.value){ if(r.t<mn) mn=r.t; if(r.t>mx) mx=r.t; }
+      range.value=[mn,mx];
+    }
     const fOwner=ref(''),fStore=ref(''),fWarn=ref(''),fOnlyAlert=ref(true);
     const pasteText=ref(''); const importing=ref(false);
     const newUser=reactive({u:'',p:''});
@@ -424,8 +417,7 @@ const app = createApp({
     const drillVisible=ref(false), drillTitle=ref(''), drillData=ref([]);
 
     // ===== 计算属性 =====
-    const weekStart = computed(()=> selWeek.value ? weekStartOf(new Date(selWeek.value)) : weekStartOf(new Date()));
-    const weekEnd = computed(()=> addDays(weekStart.value,6));
+    // 周期 = 自由区间 range（驾驶舱/预警中心共用）
     const stores = computed(()=> [...new Set(rows.value.map(r=>r.store))].sort());
     const owners = computed(()=> [...new Set(Object.values(storeOwner.value))].sort());
     const skus = computed(()=> [...new Set(rows.value.map(r=>r.sku))]);
@@ -441,50 +433,49 @@ const app = createApp({
     function rowCls({row}){ return row.warn && row.warn!=='正常' ? 'row-alert':''; }
 
     // ===== 预警引擎（与Excel逻辑一致） =====
-    function calcWarn(r,p,isKey,lastAcos){
+    function calcWarn(r,p,isKey){
       const c=v=>v||0;
       if(isKey && c(r.cost)===0) return '重点品未投放';
-      if(c(r.longCost)===0 && c(r.cost)===0 && c(r.imp)===0) return '长期无花费';
+      if(c(r.cost)===0 && c(r.imp)===0 && c(r.prevCost)===0 && c(r.prevImp)===0) return '长期无花费';
       if(c(r.imp)===0) return '无曝光';
       if(c(r.imp)>=p.impThr && c(r.clicks)===0) return '有曝光无点击';
-      if(c(r.cost)>=p.costThr && c(r.orders)===0) return '高花费无转化';
+      if(c(r.cost)>=(isKey?p.costK:p.costN) && c(r.orders)===0) return '高花费无转化';
       if(c(r.clicks)>=(isKey?p.clickK:p.clickN) && c(r.orders)===0) return '有点击无转化';
       const acos=c(r.sales)>0?c(r.cost)/c(r.sales):0;
-      if(c(r.cost)>=p.minCost && c(r.orders)>0 && c(r.sales)>0 && lastAcos>0 && acos>lastAcos*p.spike && acos>(isKey?p.acosK:p.acosN)) return 'ACOS飙升';
+      if(c(r.cost)>=p.minCost && c(r.orders)>0 && c(r.sales)>0 && r.lastAcos>0 && acos>r.lastAcos*p.spike && acos>(isKey?p.acosK:p.acosN)) return 'ACOS飙升';
       if(c(r.orders)>0 && c(r.sales)>0 && acos>(isKey?p.acosK:p.acosN)) return 'ACOS偏高';
       const aov=c(r.orders)>0?c(r.sales)/c(r.orders):0, cpa=c(r.orders)>0?c(r.cost)/c(r.orders):0;
       if(c(r.orders)>0 && aov>0 && cpa>aov*p.cpaMul) return 'CPA偏高';
       return '正常';
     }
     function suggest(r){
-      const p = alertPeriod.value==='week'?P.week:P.month, unit=alertPeriod.value==='week'?'周':'月';
-      const m={ '重点品未投放':`重点品须尽快开广告，${unit}预算≥$${p.budget}`, '长期无花费':`连续无花费：查竞价/状态或暂停`, '无曝光':'检查listing与竞价，提竞价或放宽匹配',
+      const m={ '重点品未投放':'重点品须尽快开广告，周预算≥$30', '长期无花费':'连续两个周期无花费：查竞价/状态或暂停', '无曝光':'检查listing与竞价，提竞价或放宽匹配',
         '有曝光无点击':'优化主图、标题与价格，或适当提竞价','高花费无转化':'降竞价、否定无效词，持续无转化则暂停','有点击无转化':'排查价格与listing转化，优化后再放量',
         'ACOS飙升':'排查飙升原因：否词+降竞价10%-20%','ACOS偏高':'降竞价、否定高花费词','CPA偏高':'降预算降竞价，转精准投放控成本'};
       return m[r.warn]||'';
     }
-
     // ===== 聚合 =====
     function periodOf(t,period,curStart){
       if(period==='week'){ const ws=weekStartOf(new Date(t)); return {cur:ws.getTime()===curStart.getTime(), key:ws.getTime()}; }
       const d=new Date(t); const cur=monthKey(d)===monthKey(curStart);
       return {cur, key:monthKey(d)};
     }
-    function aggregate(period,dim){
-      const p = period==='week'?P.week:P.month;
-      const curStart = period==='week' ? weekStart.value : new Date(weekStart.value.getFullYear(), weekStart.value.getMonth(),1);
-      const lastStart = period==='week' ? addDays(curStart,-7) : new Date(curStart.getFullYear(),curStart.getMonth()-1,1);
-      const longFrom = period==='week' ? addDays(curStart,-7*(p.longW||4)).getTime() : new Date(curStart.getFullYear(),curStart.getMonth()-(p.longM||3),1).getTime();
+    function aggregate(dim){
+      const p = P;
+      const csT=curStart.value.getTime(), ceT=addDays(curEnd.value,1).getTime();
+      const psT=prevStart.value.getTime(), peT=addDays(prevEnd.value,1).getTime();
       const map={};
       const dimKeyOf = r => dim==='spu' ? r.store+'|'+spuOf(r.sku) : dim==='sku' ? r.store+'|'+r.sku : dim==='asin' ? r.store+'|'+r.asin : r.store+'|'+r.camp;
       for(const r of rows.value){
         if(!r.camp && dim==='camp') continue;
-        const k=dimKeyOf(r); const po=periodOf(r.t,period,curStart);
-        let o=map[k]; if(!o){ o=map[k]={id:k,store:r.store,dimName:dim==='spu'?spuOf(r.sku):dim==='sku'?r.sku:dim==='asin'?(r.asin||'(无ASIN)'):(r.camp||'(未填活动)'),owner:storeOwner.value[r.store]||'-',
-          imp:0,clicks:0,cost:0,orders:0,sales:0,lastCost:0,lastSales:0,longCost:0,campSet:new Set(),asins:new Set(),key:false,hasKey:false}; map[k]=o; }
-        if(po.cur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
-        else if(po.key===(period==='week'?lastStart.getTime():monthKey(lastStart))){ o.lastCost+=r.cost;o.lastSales+=r.sales; }
-        if(r.t>=longFrom) o.longCost+=r.cost;
+        const inCur = r.t>=csT && r.t<ceT, inPrev = r.t>=psT && r.t<peT;
+        if(!inCur && !inPrev) continue;
+        const k=dimKeyOf(r);
+        let o=map[k];
+        if(!o){ o=map[k]={id:k,store:r.store,dimName:dim==='spu'?spuOf(r.sku):dim==='sku'?r.sku:dim==='asin'?(r.asin||'(无ASIN)'):(r.camp||'(未填活动)'),owner:storeOwner.value[r.store]||'-',
+          imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevOrders:0,campSet:new Set(),asins:new Set(),key:false,hasKey:false}; map[k]=o; }
+        if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
+        else { o.prevCost+=r.cost;o.prevSales+=r.sales;o.prevImp+=r.imp;o.prevOrders+=r.orders; }
         if(dim==='camp' && r.camp) o.campSet.add(r.camp);
         if(r.asin) o.asins.add(r.asin);
         if(dim!=='camp'){ if(keySPUs.value.has(spuOf(r.sku))) o.key=true; }
@@ -494,10 +485,10 @@ const app = createApp({
         if(dim==='camp'){ o.hasKey=[...o.campSet].length===0 ? false : rows.value.some(r=>r.store===o.store && r.camp===o.dimName && keySPUs.value.has(spuOf(r.sku))); }
         o.ctr=o.imp>0?o.clicks/o.imp:0; o.cvr=o.clicks>0?o.orders/o.clicks:0;
         o.cpa=o.orders>0?o.cost/o.orders:0; o.acos=o.sales>0?o.cost/o.sales:0;
-        o.lastAcos=o.lastSales>0?o.lastCost/o.lastSales:0;
-        o.costHb=o.lastCost>0?(o.cost-o.lastCost)/o.lastCost:0;
+        o.lastAcos=o.prevSales>0?o.prevCost/o.prevSales:0;
+        o.costHb=o.prevCost>0?(o.cost-o.prevCost)/o.prevCost:0;
         o.asinText=[...o.asins].join(',');
-        o.warn=calcWarn(o,p, dim==='camp'?o.hasKey:o.key, o.lastAcos);
+        o.warn=calcWarn(o,p,dim==='camp'?o.hasKey:o.key);
         out.push(o);
       }
       return out;
@@ -518,24 +509,21 @@ const app = createApp({
     function resetFilter(){ fOwner.value=fStore.value=fWarn.value=''; fOnlyAlert.value=true; }
 
     // ===== KPI & 图表 =====
-    const kpi = reactive({cost:0,orders:0,sales:0,acos:0,alertS:0,alertK:0,alertC:0,noAds:0});
+    const kpi = reactive({cost:0,orders:0,sales:0,acos:0,prevCost:0,prevOrders:0,prevSales:0,prevAcos:0,costHb:0,alertS:0,alertK:0,alertC:0,noAds:0});
     const actVisible=ref(false), actRow=ref(null), actForm=reactive({action:'',note:''});
     function actOf(row){ const a=actions.value[row.id]; return typeof a==='string'?{action:a}:a; }
     function openAct(row){ const cur=actOf(row); actRow.value=row; actForm.action=(cur&&cur.action)||''; actForm.note=(cur&&cur.note)||''; actVisible.value=true; }
     function saveAction(){
       const row=actRow.value; if(!actForm.action) return ElementPlus.ElMessage.warning('请选择处理动作');
-      const period=alertPeriod.value;
       actions.value[row.id]={ action:actForm.action, note:actForm.note, user:session.value.name,
-        time:new Date().toLocaleString('zh-CN'), periodType:period,
-        periodKey:period==='week'?weekStart.value.getTime():monthKey(weekStart.value),
+        time:new Date().toLocaleString('zh-CN'), rangeStart:curStart.value.getTime(), rangeEnd:curEnd.value.getTime(),
         dim:alertDim.value, dimName:row.dimName, store:row.store,
         snap:{warn:row.warn, acos:row.acos, cost:row.cost, orders:row.orders, sales:row.sales, imp:row.imp, clicks:row.clicks} };
       LS.set('adg_actions',actions.value);
       actVisible.value=false;
       ElementPlus.ElMessage.success('处理记录已保存，可在"处理记录"页复查效果');
     }
-    function curOf(rec){ const list=aggregate(rec.periodType||'week', rec.dim||'spu');
-      return list.find(x=>x.store===rec.store && String(x.dimName)===String(rec.dimName))||null; }
+    function curOf(rec){ const list=aggregate(rec.dim||'spu'); return list.find(x=>x.store===rec.store && String(x.dimName)===String(rec.dimName))||null; }
     function verdict(rec,cur){
       if(!cur) return {t:'无当期数据', c:'w-gray'};
       if(cur.warn==='正常' && rec.snap.warn!=='正常') return {t:'✅ 已恢复正常', c:'w-green'};
@@ -550,10 +538,9 @@ const app = createApp({
       .sort((x,y)=>String(y.time).localeCompare(String(x.time))) );
 
     function openDrill(row){
-      const period=alertPeriod.value, p=period==='week'?P.week:P.month;
-      const curStart=period==='week'?weekStart.value:new Date(weekStart.value.getFullYear(),weekStart.value.getMonth(),1);
-      const lastStart=period==='week'?addDays(curStart,-7):new Date(curStart.getFullYear(),curStart.getMonth()-1,1);
-      const longFrom=period==='week'?addDays(curStart,-7*(p.longW||4)).getTime():new Date(curStart.getFullYear(),curStart.getMonth()-(p.longM||3),1).getTime();
+      const p=P;
+      const csT=curStart.value.getTime(), ceT=addDays(curEnd.value,1).getTime();
+      const psT=prevStart.value.getTime(), peT=addDays(prevEnd.value,1).getTime();
       const subset=rows.value.filter(r=>{
         if(r.store!==row.store) return false;
         if(alertDim.value==='spu') return spuOf(r.sku)===row.dimName;
@@ -563,64 +550,71 @@ const app = createApp({
       });
       const map={};
       for(const r of subset){
+        const inCur=r.t>=csT&&r.t<ceT, inPrev=r.t>=psT&&r.t<peT;
+        if(!inCur&&!inPrev) continue;
         const key=(alertDim.value==='sku'||alertDim.value==='asin')?(r.camp||'(未填活动)'):(r.sku||'(无SKU)');
         let o=map[key];
-        if(!o){ o=map[key]={name:key, asin:r.asin||'', imp:0,clicks:0,cost:0,orders:0,sales:0,lastCost:0,lastSales:0,longCost:0,key:false}; }
-        const po=periodOf(r.t,period,curStart);
-        if(po.cur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
-        else if(po.key===(period==='week'?lastStart.getTime():monthKey(lastStart))){ o.lastCost+=r.cost;o.lastSales+=r.sales; }
-        if(r.t>=longFrom) o.longCost+=r.cost;
+        if(!o){ o=map[key]={name:key, asin:r.asin||'', imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,key:false}; }
+        if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
+        else { o.prevCost+=r.cost;o.prevSales+=r.sales;o.prevImp+=r.imp; }
         if(keySPUs.value.has(spuOf(r.sku))) o.key=true;
       }
       drillData.value=Object.values(map).map(o=>{
         o.ctr=o.imp>0?o.clicks/o.imp:0; o.cvr=o.clicks>0?o.orders/o.clicks:0;
         o.cpa=o.orders>0?o.cost/o.orders:0; o.acos=o.sales>0?o.cost/o.sales:0;
-        o.lastAcos=o.lastSales>0?o.lastCost/o.lastSales:0;
-        o.warn=calcWarn(o,p,o.key,o.lastAcos);
+        o.lastAcos=o.prevSales>0?o.prevCost/o.prevSales:0;
+        o.warn=calcWarn(o,p,o.key);
         return o;
       }).sort((a,b)=>((a.warn==='正常')?1:0)-((b.warn==='正常')?1:0));
-      drillTitle.value=row.store+' / '+row.dimName+' → '+(alertDim.value==='sku'?'广告活动明细':(alertDim.value==='asin'?'广告活动明细':'SKU明细（含ASIN）'))+' ｜ 本'+(period==='week'?'周':'月')+'预警：'+row.warn;
+      drillTitle.value=row.store+' / '+row.dimName+' → '+(alertDim.value==='asin'?'广告活动明细':'SKU明细（含ASIN）')+' ｜ 区间 '+fmtD(curStart.value)+' ~ '+fmtD(curEnd.value)+' ｜ 本区间预警：'+row.warn;
       drillVisible.value=true;
     }
     function refreshAll(){
-      alertRows.value = aggregate(alertPeriod.value, alertDim.value);
-      const wsp=aggregate('week','spu'), wsk=aggregate('week','sku'), wsc=aggregate('week','camp');
+      alertRows.value = aggregate(alertDim.value);
+      const wsp=aggregate('spu'), wsk=aggregate('sku'), wsc=aggregate('camp');
       kpi.cost=wsp.reduce((s,x)=>s+x.cost,0); kpi.orders=wsp.reduce((s,x)=>s+x.orders,0); kpi.sales=wsp.reduce((s,x)=>s+x.sales,0);
       kpi.acos=kpi.sales>0?kpi.cost/kpi.sales:0;
+      kpi.prevCost=wsp.reduce((s,x)=>s+x.prevCost,0); kpi.prevOrders=wsp.reduce((s,x)=>s+x.prevOrders,0); kpi.prevSales=wsp.reduce((s,x)=>s+x.prevSales,0);
+      kpi.prevAcos=kpi.prevSales>0?kpi.prevCost/kpi.prevSales:0;
+      kpi.costHb=kpi.prevCost>0?(kpi.cost-kpi.prevCost)/kpi.prevCost:0;
       kpi.alertS=wsp.filter(x=>x.warn!=='正常').length; kpi.alertK=wsk.filter(x=>x.warn!=='正常').length;
       kpi.alertC=wsc.filter(x=>x.warn!=='正常').length;
       kpi.noAds=wsp.filter(x=>x.warn==='重点品未投放').length+wsk.filter(x=>x.warn==='重点品未投放').length;
       nextTick(drawCharts);
     }
-    watch([alertPeriod,alertDim], refreshAll);
+    watch(alertDim, refreshAll);
 
     let CH={};
     function mk(id){ if(!CH[id]) CH[id]=echarts.init(document.getElementById(id)); return CH[id]; }
     function drawCharts(){
       try{
-      if(page.value!=='dash') return;
-      // 趋势
-      const weeks=[],costS=[],ordS=[],acosS=[];
-      for(let i=7;i>=0;i--){ const ws=addDays(weekStart.value,-7*i);
-        let c=0,o=0,s=0; for(const r of rows.value){ if(weekStartOf(new Date(r.t)).getTime()===ws.getTime()){c+=r.cost;o+=r.orders;s+=r.sales;} }
-        weeks.push(iso(ws).slice(5)); costS.push(+c.toFixed(2)); ordS.push(o); acosS.push(s>0?+(c/s*100).toFixed(1):0); }
-      mk('ch-trend').setOption({ tooltip:{trigger:'axis'}, legend:{data:['花费$','订单','ACOS%']},
-        xAxis:{type:'category',data:weeks}, yAxis:[{type:'value'},{type:'value',axisLabel:{formatter:'{value}%'}}],
-        series:[{name:'花费$',type:'bar',data:costS,itemStyle:{color:'#2f6bff'}},{name:'订单',type:'bar',data:ordS,itemStyle:{color:'#67c23a'}},{name:'ACOS%',type:'line',yAxisIndex:1,data:acosS,itemStyle:{color:'#f56c6c'}}]});
-      // 运营对比
-      const ow={}; for(const x of aggregate('week','spu')){ const o=x.owner; ow[o]=ow[o]||{cost:0,al:0}; ow[o].cost+=x.cost; if(x.warn!=='正常')ow[o].al++; }
-      mk('ch-owner').setOption({ tooltip:{trigger:'axis'}, legend:{data:['本周花费$','异常SPU数']},
-        xAxis:{type:'category',data:Object.keys(ow)}, yAxis:[{type:'value'},{type:'value'}],
-        series:[{name:'本周花费$',type:'bar',data:Object.values(ow).map(x=>+x.cost.toFixed(2)),itemStyle:{color:'#2f6bff'}},{name:'异常SPU数',type:'bar',yAxisIndex:1,data:Object.values(ow).map(x=>x.al),itemStyle:{color:'#f56c6c'}}]});
-      // 异常分布
-      const dist={}; for(const x of aggregate('week','spu')) if(x.warn!=='正常') dist[x.warn]=(dist[x.warn]||0)+1;
-      mk('ch-pie').setOption({ tooltip:{}, legend:{bottom:0,type:'scroll'},
-        series:[{type:'pie',radius:['35%','62%'],data:Object.entries(dist).map(([n,v])=>({name:n,value:v})),label:{formatter:'{b}: {c}'}}]});
+        if(page.value!=='dash' || !curStart.value) return;
+        const bucket = days.value>62 ? 7 : 1;
+        const labels=[],costS=[],ordS=[],acosS=[];
+        let d=new Date(curStart.value);
+        while(d<=curEnd.value){
+          const nd=addDays(d,bucket);
+          let c=0,o=0,s=0;
+          for(const r of rows.value){ if(r.t>=d.getTime() && r.t<nd.getTime()){ c+=r.cost;o+=r.orders;s+=r.sales; } }
+          labels.push(iso(d).slice(5)+(bucket>1?'起':''));
+          costS.push(+c.toFixed(2)); ordS.push(o); acosS.push(s>0?+(c/s*100).toFixed(1):0);
+          d=nd;
+        }
+        mk('ch-trend').setOption({ tooltip:{trigger:'axis'}, legend:{data:['花费$','订单','ACOS%']},
+          xAxis:{type:'category',data:labels}, yAxis:[{type:'value'},{type:'value',axisLabel:{formatter:'{value}%'}}],
+          series:[{name:'花费$',type:'bar',data:costS,itemStyle:{color:'#2f6bff'}},{name:'订单',type:'bar',data:ordS,itemStyle:{color:'#67c23a'}},{name:'ACOS%',type:'line',yAxisIndex:1,data:acosS,itemStyle:{color:'#f56c6c'}}]});
+        const ow={}; for(const x of aggregate('spu')){ const o=x.owner; ow[o]=ow[o]||{cost:0,al:0}; ow[o].cost+=x.cost; if(x.warn!=='正常')ow[o].al++; }
+        mk('ch-owner').setOption({ tooltip:{trigger:'axis'}, legend:{data:['本区间花费$','异常SPU数']},
+          xAxis:{type:'category',data:Object.keys(ow)}, yAxis:[{type:'value'},{type:'value'}],
+          series:[{name:'本区间花费$',type:'bar',data:Object.values(ow).map(x=>+x.cost.toFixed(2)),itemStyle:{color:'#2f6bff'}},{name:'异常SPU数',type:'bar',yAxisIndex:1,data:Object.values(ow).map(x=>x.al),itemStyle:{color:'#f56c6c'}}]});
+        const dist={}; for(const x of aggregate('spu')) if(x.warn!=='正常') dist[x.warn]=(dist[x.warn]||0)+1;
+        mk('ch-pie').setOption({ tooltip:{}, legend:{bottom:0,type:'scroll'},
+          series:[{type:'pie',radius:['35%','62%'],data:Object.entries(dist).map(([n,v])=>({name:n,value:v})),label:{formatter:'{b}: {c}'}}]});
       }catch(e){ console.warn('chart err', e); }
     }
 
     const storeRank = computed(()=>{
-      const m={}; for(const x of aggregate('week','spu')){ const s=x.store; m[s]=m[s]||{store:s,owner:x.owner,cost:0,sales:0,alerts:0,noAds:0}; m[s].cost+=x.cost;m[s].sales+=x.sales; if(x.warn!=='正常')m[s].alerts++; if(x.warn==='重点品未投放')m[s].noAds++; }
+      const m={}; for(const x of aggregate('spu')){ const s=x.store; m[s]=m[s]||{store:s,owner:x.owner,cost:0,sales:0,alerts:0,noAds:0}; m[s].cost+=x.cost;m[s].sales+=x.sales; if(x.warn!=='正常')m[s].alerts++; if(x.warn==='重点品未投放')m[s].noAds++; }
       return Object.values(m).map(x=>({...x,acos:x.sales>0?x.cost/x.sales:0})).sort((a,b)=>b.cost-a.cost);
     });
 
@@ -641,8 +635,8 @@ const app = createApp({
     async function afterImport(){
       importing.value=false;
       await idb.set('rows',JSON.parse(JSON.stringify(rows.value)));
-      ElementPlus.ElMessage.success('导入成功：'+rows.value.length.toLocaleString()+' 行');
-      refreshAll();
+      ElementPlus.ElMessage.success('导入成功：'+rows.value.length.toLocaleString()+' 行，已自动选中数据时间范围');
+      autoRange(); refreshAll();
     }
     async function onFile(e){
       const f=e.target.files[0]; if(!f) return; importing.value=true;
@@ -695,15 +689,14 @@ const app = createApp({
     // ===== 初始化 =====
     onMounted(async ()=>{
       const s=sessionStorage.getItem('adg_session'); if(s) session.value=JSON.parse(s);
-      selWeek.value = weekStartOf(new Date());
-      const saved=await idb.get('rows'); if(saved) rows.value=saved;
+      const saved=await idb.get('rows'); if(saved){ rows.value=saved; autoRange(); }
       window.addEventListener('resize',()=>Object.values(CH).forEach(c=>c&&c.resize()));
       refreshAll();
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
 
     return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
-      selWeek,weekStart,weekEnd,fmtD,refreshAll,kpi,storeRank,alertPeriod,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,
+      range,days,curStart,curEnd,prevStart,prevEnd,autoRange,fmtD,refreshAll,kpi,storeRank,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,
       resetFilter,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
       onFile,importPaste,pasteText,importing,clearData,newUser,addUser,delUser,resetPass };
   }
