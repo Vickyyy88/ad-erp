@@ -94,7 +94,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.7</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.8</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -873,8 +873,8 @@ const app = createApp({
 
     // ===== 导入 =====
     function normRow(o){
-      const g=k=>{ for(const key in o){ if(key.replace(/\s/g,'')===k) return o[key]; } return ''; };
-      const dv=g('日期'); let y,m,dd;
+      const g=(...ks)=>{ for(const k of ks){ for(const key in o){ if(key.replace(/\s/g,'')===k) return o[key]; } } return ''; };
+      const dv=g('日期','Date','date'); let y,m,dd;
       const pd=v=>String(v).padStart(2,'0');
       if(typeof dv==='number' && isFinite(dv)){ const z=new Date(Date.UTC(1899,11,30)+Math.round(dv)*86400000); y=z.getUTCFullYear(); m=z.getUTCMonth()+1; dd=z.getUTCDate(); }
       else if(dv instanceof Date){ y=dv.getUTCFullYear(); m=dv.getUTCMonth()+1; dd=dv.getUTCDate(); }
@@ -882,10 +882,10 @@ const app = createApp({
       if(!y||!m||!dd) return null;
       const ds0=y+'-'+pd(m)+'-'+pd(dd);
       const num=v=>{ const n=parseFloat(String(v).replace(/[$,]/g,'')); return isNaN(n)?0:n; };
-      return { t:Date.UTC(y,m-1,dd), ds:ds0, store:String(g('店铺名称')).trim(),
-        sku:String(g('SKU')).trim(), sellerSku:String(g('SellerSKU')).trim(), asin:String(g('ASIN')).trim(),
-        camp:String(g('广告活动名称')||'').trim(), price:num(g('价格')), imp:num(g('曝光')), clicks:num(g('点击')),
-        cost:num(g('花费')), orders:num(g('订单')), sales:num(g('销售额')) };
+      return { t:Date.UTC(y,m-1,dd), ds:ds0, store:String(g('店铺名称','店铺','店铺名')).trim(),
+        sku:String(g('SKU','SellerSKU','线上SKU')).trim(), sellerSku:String(g('SellerSKU','线上SKU')).trim(), asin:String(g('ASIN')).trim(),
+        camp:String(g('广告活动名称','广告活动','活动名称','Campaign','广告系列')).trim(), price:num(g('价格','售价')), imp:num(g('曝光','曝光量','展示量','Impressions')), clicks:num(g('点击','点击次数','点击量','Clicks')),
+        cost:num(g('花费','花费$','广告花费','Cost')), orders:num(g('订单','订单量','订单数','Orders')), sales:num(g('销售额','销售额$','Sales')) };
     }
     // ===== 导入（追加模式：按 日期+店铺+SKU+ASIN+活动 去重覆盖，旧月份保留） =====
     const importMode = ref('append'); // append 追加（默认） | replace 全量替换
