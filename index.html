@@ -92,7 +92,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.0</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.1</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -604,12 +604,12 @@ const app = createApp({
     const computing = ref(false);
     function newAgg(store, dimName, owner){
       return { id:store+'|'+dimName, store, dimName, owner:owner||'-',
-        imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,prevClicks:0,
+        imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevOrders:0,prevImp:0,prevClicks:0,
         asins:new Set(),spus:new Set(),skus:new Set(),key:false,hasKey:false };
     }
     function feedAgg(o,r,inCur,inPrev){
       if(inCur){ o.imp+=r.imp; o.clicks+=r.clicks; o.cost+=r.cost; o.orders+=r.orders; o.sales+=r.sales; }
-      else { o.prevCost+=r.cost; o.prevSales+=r.sales; o.prevImp+=r.imp; o.prevClicks+=r.clicks; }
+      else if(inPrev){ o.prevCost+=r.cost; o.prevSales+=r.sales; o.prevOrders+=r.orders; o.prevImp+=r.imp; o.prevClicks+=r.clicks; }
     }
     function finAgg(map,dim){
       const p=P, out=[];
@@ -832,7 +832,7 @@ const app = createApp({
           const key = bucket>1 ? ds(weekStartOf(d)) : ds(d);
           if(!labels.length || labels[labels.length-1]!==key){
             const a=byDay[key]||[0,0,0];
-            const pd2 = addDays(d,-days.value);
+            const pd2 = cmpMode.value==='tb' ? new Date(new Date(d).setFullYear(d.getFullYear()-1)) : addDays(d,-days.value);
             const pKey = bucket>1 ? ds(weekStartOf(pd2)) : ds(pd2);
             const ap=byDayP[pKey]||[0,0];
             labels.push(iso(d).slice(5)+(bucket>1?'起':''));
