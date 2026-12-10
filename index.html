@@ -91,7 +91,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.4</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.6</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -248,21 +248,25 @@
         </div>
         <el-button type="primary" size="large" @click="saveParams" style="margin-bottom:20px">保存全部参数</el-button>
         <div class="card" style="max-width:660px">
-          <h3>云端同步（让账号和数据在所有电脑、所有浏览器通用）</h3>
-          <div style="margin:6px 0"><el-input v-model="cloudCfg.id" placeholder="AppID（LeanCloud 控制台 → 设置 → 应用 Key）" clearable></el-input></div>
-          <div style="margin:6px 0"><el-input v-model="cloudCfg.key" placeholder="AppKey（同一页面）" clearable show-password></el-input></div>
-          <div style="margin:6px 0">
-            <el-radio-group v-model="cloudCfg.region" size="small">
-              <el-radio-button value="cn">国内节点（lncld.net）</el-radio-button>
-              <el-radio-button value="intl">国际节点（lncldglobal.com）</el-radio-button>
-            </el-radio-group>
-            <el-button type="primary" style="margin-left:12px" @click="saveCloudCfg" :loading="cloudStatus==='连接中…'">保存并连接</el-button>
-            <el-button plain @click="syncNow">立即同步数据到云端</el-button>
+          <h3>发布到网站（实现：任何电脑、任何浏览器都能登录、都能看数据）</h3>
+          <div style="margin:6px 0"><el-input v-model="pub.token" placeholder="GitHub Token（发布钥匙，只存在你自己的浏览器里）" clearable show-password></el-input></div>
+          <div style="margin:6px 0;display:flex;gap:8px">
+            <el-input v-model="pub.owner" placeholder="仓库所有者，默认 Vickyy88" style="width:50%"></el-input>
+            <el-input v-model="pub.repo" placeholder="仓库名，默认 ad-erp" style="width:50%"></el-input>
           </div>
-          <div style="font-size:13px;margin-top:4px">状态：<b :style="{color: cloudStatus==='已连接' ? '#16a34a' : '#e6a23c'}">{{cloudStatus}}</b></div>
+          <div style="margin:6px 0">
+            <el-button type="primary" @click="savePubCfg">保存并发布</el-button>
+            <el-button plain @click="publishAll">立即发布全部</el-button>
+            <el-button plain @click="manualPublish">手动发布（下载文件自己传）</el-button>
+          </div>
+          <div style="font-size:13px;margin-top:4px">状态：<b :style="{color: pubStatus.indexOf('失败')>=0 ? '#dc2626' : (pubStatus.indexOf('已')>=0 ? '#16a34a' : '#e6a23c')}">{{pubStatus}}</b></div>
           <div class="hint" style="margin-top:10px;line-height:1.8">
-            一次性配置（约5分钟，免费）：① 打开 <b>leancloud.cn</b> 注册（手机号，选开发版/免费）→ ② 控制台「创建应用」→ ③ 设置 → 应用 Key，把 <b>AppID</b> 和 <b>AppKey</b> 粘到上面，节点选「国内」，点「保存并连接」。<br>
-            配置后：① 创建的子账号在任何电脑、任何浏览器都能登录；② 你导入/追加广告数据后自动上传云端，员工打开网站自动下载最新数据；③ 权限设置全公司生效。
+            <b>Token 怎么生成（约2分钟，一次性，不用手机号）：</b><br>
+            ① 打开 github.com 登录 → 右上角头像 → Settings → 左侧最下面 Developer settings → Personal access tokens → Fine-grained tokens → Generate new token；<br>
+            ② Token name 填 ad-erp，Expiration 选 No expiration，Repository access 选 Only select repositories 并勾选 <b>Vickyy88/ad-erp</b>；<br>
+            ③ 展开 Repository permissions，找到 <b>Contents</b>，选 <b>Read and write</b>；④ 点 Generate token，复制粘到上面，点「保存并发布」。<br>
+            <b>配置后自动生效：</b>① 你在「账号管理」建的子账号、设的权限，自动发布 → 员工任何电脑任何浏览器直接登录；② 你导入/追加广告数据后自动发布 → 员工打开网站自动下载最新数据。<br>
+            <b style="color:#dc2626">注意：发布 = 把账号和数据文件公开存放在 GitHub 仓库（知道仓库地址的人都能下载）。只给内部员工用没问题；介意请勿配置，保持单机模式。</b>
           </div>
         </div>
       </template>
@@ -324,7 +328,7 @@
             <el-table-column label="花费对比" width="78" align="right" sortable prop="costHb"><template #default="s"><span :class="s.row.costHb>0.5?'warn-red':''">{{pct(s.row.costHb)}}</span></template></el-table-column>
             <el-table-column label="预警" width="108" sortable prop="warn"><template #default="s"><span class="warn-tag" :class="warnCls(s.row.warn)">{{s.row.warn}}</span></template></el-table-column>
             <el-table-column label="优化建议" min-width="190"><template #default="s"><span style="font-size:12px">{{suggest(s.row)}}</span></template></el-table-column>
-            <el-table-column label="下钻" width="64" fixed="right"><template #default="s"><el-button size="small" text type="primary" @click="openDrill(s.row)">明细</el-button></template></el-table-column>
+            <el-table-column label="来源" width="60" fixed="right"><template #default="s"><el-button size="small" text type="primary" @click="openDrill(s.row)">来源</el-button></template></el-table-column>
             <el-table-column label="处理" width="130" fixed="right"><template #default="s">
               <el-tag v-if="actOf(s.row)" size="small" type="success" effect="plain">{{actOf(s.row).action}}</el-tag>
               <el-button size="small" text type="primary" @click="openAct(s.row)">{{actOf(s.row)?'修改':'处理'}}</el-button>
@@ -337,8 +341,9 @@
 
       <el-dialog v-model="drillVisible" :title="drillTitle" width="930px" top="6vh">
         <el-table :data="drillData" size="small" max-height="460" :row-class-name="rowCls">
-          <el-table-column prop="name" :label="alertDim==='sku'||alertDim==='asin'?'广告活动':'SKU'" min-width="150" show-overflow-tooltip></el-table-column>
-          <el-table-column v-if="alertDim!=='sku'" prop="asin" label="ASIN" width="110"></el-table-column>
+          <el-table-column prop="name" :label="alertDim==='camp'?'SKU':'广告活动'" min-width="170" show-overflow-tooltip></el-table-column>
+          <el-table-column v-if="alertDim!=='camp'" label="SKU数" width="60" align="right" prop="skuCount"><template #default="s"><span class="num">{{s.row.skuCount}}</span></template></el-table-column>
+          <el-table-column v-if="alertDim==='camp'" prop="asin" label="ASIN" width="110"></el-table-column>
           <el-table-column label="重点" width="52"><template #default="s">{{s.row.key?'★':''}}</template></el-table-column>
           <el-table-column label="曝光" width="80" align="right"><template #default="s"><span class="num">{{fmtN(s.row.imp)}}</span></template></el-table-column>
           <el-table-column label="点击" width="65" align="right"><template #default="s"><span class="num">{{fmtN(s.row.clicks)}}</span></template></el-table-column>
@@ -432,7 +437,7 @@
             </template></el-table-column>
           </el-table>
           <div style="margin-top:10px;font-size:12px;color:#909399">权限保存后立即对该账号下次刷新生效（重新登录最稳妥）。运营登录后左上角会显示自己的数据范围。</div>
-          <div style="margin-top:6px;font-size:12px;color:#e6a23c">{{ cloud.on() ? '✓ 已启用云端同步：账号和权限在所有电脑、所有浏览器通用' : '⚠ 账号目前只保存在这台电脑的浏览器里，别的电脑登录不了。要到「参数维护」配置云端同步（免费，约5分钟），配置后任意电脑/浏览器都能登录。' }}</div>
+          <div style="margin-top:6px;font-size:12px;color:#e6a23c">{{ pub.token ? '✓ 已启用发布：账号和权限全公司任何电脑、任何浏览器通用（改完自动发布，2-3分钟生效）' : '⚠ 账号目前只保存在这台电脑的浏览器里，别的电脑登录不了。要让全公司任何电脑都能登录：到「参数维护」填 GitHub Token 开启发布（约2分钟，不用手机号），或点下方「手动发布」下载文件传到仓库。' }}</div>
         </div>
       </template>
 
@@ -777,32 +782,34 @@ const app = createApp({
     function openDrill(row){
       const p=P;
       const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
+      const byCamp = alertDim.value!=='camp';   // SPU/SKU/ASIN 维度 → 直接下钻到"广告活动"来源
       const subset=rows.value.filter(r=>{
         if(r.store!==row.store) return false;
         if(alertDim.value==='spu') return spuOf(r.sku)===row.dimName;
-        if(alertDim.value==='sku') return (r.camp||'(未填活动)')===row.dimName;
+        if(alertDim.value==='sku') return (r.sku||'(无SKU)')===row.dimName;
         if(alertDim.value==='asin') return (r.asin||'(无ASIN)')===row.dimName;
-        return (r.sku||'(无SKU)')===row.dimName;
+        return (r.camp||'(未填活动)')===row.dimName;
       });
       const map={};
       for(const r of subset){
         const inCur=r.ds>=csS&&r.ds<=ceS, inPrev=r.ds>=psS&&r.ds<=peS;
         if(!inCur&&!inPrev) continue;
-        const key=(alertDim.value==='sku'||alertDim.value==='asin')?(r.camp||'(未填活动)'):(r.sku||'(无SKU)');
+        const key=byCamp?(r.camp||'(未填活动)'):(r.sku||'(无SKU)');
         let o=map[key];
-        if(!o){ o=map[key]={name:key, asin:r.asin||'', imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,key:false}; }
-        if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; }
+        if(!o){ o=map[key]={name:key, asin:r.asin||'', skuSet:new Set(), imp:0,clicks:0,cost:0,orders:0,sales:0,prevCost:0,prevSales:0,prevImp:0,key:false}; }
+        if(inCur){ o.imp+=r.imp;o.clicks+=r.clicks;o.cost+=r.cost;o.orders+=r.orders;o.sales+=r.sales; if(r.sku)o.skuSet.add(r.sku); }
         else { o.prevCost+=r.cost;o.prevSales+=r.sales;o.prevImp+=r.imp; }
         if(keySPUs.value.has(spuOf(r.sku))) o.key=true;
       }
       drillData.value=Object.values(map).map(o=>{
+        o.skuCount=o.skuSet.size; delete o.skuSet;
         o.ctr=o.imp>0?o.clicks/o.imp:0; o.cvr=o.clicks>0?o.orders/o.clicks:0;
         o.cpa=o.orders>0?o.cost/o.orders:0; o.acos=o.sales>0?o.cost/o.sales:0;
         o.lastAcos=o.prevSales>0?o.prevCost/o.prevSales:0;
         o.warn=calcWarn(o,p,o.key);
         return o;
-      }).sort((a,b)=>((a.warn==='正常')?1:0)-((b.warn==='正常')?1:0));
-      drillTitle.value=row.store+' / '+row.dimName+' → '+(alertDim.value==='asin'?'广告活动明细':'SKU明细（含ASIN）')+' ｜ 区间 '+fmtD(curStart.value)+' ~ '+fmtD(curEnd.value)+' ｜ 本区间预警：'+row.warn;
+      }).sort((a,b)=>((a.warn==='正常')?1:0)-((b.warn==='正常')?1:0) || b.cost-a.cost);
+      drillTitle.value=row.store+' / '+row.dimName+' → '+(byCamp?'广告活动来源明细（可拿活动名到后台优化）':'SKU明细（含ASIN）')+' ｜ 区间 '+fmtD(curStart.value)+' ~ '+fmtD(curEnd.value)+' ｜ 本行预警：'+row.warn;
       drillVisible.value=true;
     }
     async function refreshAll(){ await computeAll(); }
@@ -894,7 +901,7 @@ const app = createApp({
       await idb.set('rowsV','3');
       const modeTip = info&&info.replaced ? '（全量替换）' : '（追加导入：已自动去重，旧的月份保留）';
       ElementPlus.ElMessage.success('导入成功：共 '+rows.value.length.toLocaleString()+' 行 '+modeTip);
-      autoRange(); refreshAll(); scheduleUpload();
+      autoRange(); refreshAll(); schedulePublish(true);
     }
     async function onFile(e){
       const f=e.target.files[0]; if(!f) return; importing.value=true;
@@ -923,9 +930,9 @@ const app = createApp({
       const n=before-rows.value.length;
       await idb.set('rows',rows.value);
       ElementPlus.ElMessage.success('已删除 '+s+' ~ '+e+' 共 '+n.toLocaleString()+' 行，可重新导入该区间数据');
-      autoRange(); refreshAll(); scheduleUpload();
+      autoRange(); refreshAll(); schedulePublish(true);
     }
-    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); scheduleUpload(); ElementPlus.ElMessage.info('已清空'); }
+    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); schedulePublish(true); ElementPlus.ElMessage.info('已清空'); }
 
     // ===== 参数/账号 =====
     function saveParams(){
@@ -933,141 +940,153 @@ const app = createApp({
       const m={}; ownerText.value.split('\n').forEach(l=>{ const [a,b]=l.split(/[,，\t]/); if(a&&b) m[a.trim()]=b.trim(); });
       storeOwner.value=m;
       LS.set('adg_params',P); LS.set('adg_keyspus',[...keySPUs.value]); LS.set('adg_owner',m);
-      ElementPlus.ElMessage.success('参数已保存并生效'); refreshAll(); uploadParams();
+      ElementPlus.ElMessage.success('参数已保存并生效'); refreshAll(); schedulePublish(false);
     }
-    function saveActions(){ LS.set('adg_actions',actions.value); scheduleUpload(); }
-    function persistUsers(){ LS.set('adg_users',users.value); }
-    // ===== 云端同步（可选）：配置后 账号/权限/参数/数据 全公司任意电脑、任意浏览器通用 =====
-    const cloudCfg = reactive({ id:LS.get('adg_lc_id',''), key:LS.get('adg_lc_key',''), region:LS.get('adg_lc_region','cn') });
-    const cloudStatus = ref(cloudCfg.id && cloudCfg.key ? '未连接' : '未配置');
+    function saveActions(){ LS.set('adg_actions',actions.value); schedulePublish(false); }
+    function persistUsers(){ LS.set('adg_users',users.value); schedulePublish(false); }
+    function saveUsers(){ persistUsers(); }
+    // ===== 发布与同步（GitHub 仓库文件）：任何电脑、任何浏览器打开同一网址，共用同一批账号与数据 =====
+    // 原理：把 账号/参数/处理记录/广告数据 发布成仓库根目录的 JSON 文件；所有浏览器启动时检查版本号，比本地新就自动下载。
+    // Token 只保存在管理员的浏览器 localStorage 里，不会写进任何发布文件；不填 Token 时用「手动发布」下载文件自行上传。
+    const pub = reactive({ token:LS.get('adg_gh_token',''), owner:LS.get('adg_gh_owner','Vickyy88'), repo:LS.get('adg_gh_repo','ad-erp') });
+    const pubStatus = ref('未配置');
     const cloudSyncMsg = ref('');
-    let cloudUploadTimer = null, usersCloudOk = false;
-    function bufToB64(buf){ const b=new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000){ s+=String.fromCharCode.apply(null, b.subarray(i,i+0x8000)); } return btoa(s); }
-    function b64ToBuf(s){ const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
-    const cloud = {
-      on(){ return !!(String(cloudCfg.id).trim() && String(cloudCfg.key).trim()); },
-      host(){ const o=LS.get('adg_lc_host',''); if(o) return o;
-        const p=String(cloudCfg.id).trim().slice(0,8).toLowerCase();
-        return 'https://'+p+'.api.'+(cloudCfg.region==='intl'?'lncldglobal.com':'lncld.net'); },
-      async req(method, path, body, timeout){
-        const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(), timeout||15000);
-        try{
-          const r=await fetch(this.host()+path,{ method, signal:ctl.signal,
-            headers:{'X-LC-Id':String(cloudCfg.id).trim(),'X-LC-Key':String(cloudCfg.key).trim(),'Content-Type':'application/json'},
-            body: body===undefined?undefined:JSON.stringify(body) });
-          clearTimeout(to);
-          if(r.status===404) return null;
-          if(!r.ok) throw new Error('HTTP '+r.status);
-          const t=await r.text(); return t?JSON.parse(t):{};
-        }finally{ clearTimeout(to); }
-      },
-      async getBlob(key){
-        const meta=await this.req('GET','/1.1/classes/AdgSync/blob_'+key+'_meta');
-        if(!meta) return null;
-        const n=meta.n||0, parts=new Array(n); let i=0;
-        const worker=async()=>{ while(i<n){ const c=i++; const o=await this.req('GET','/1.1/classes/AdgSync/blob_'+key+'_'+c); parts[c]=(o&&o.d)||''; } };
-        await Promise.all(Array.from({length:Math.min(6,Math.max(1,n))},worker));
-        let s=parts.join('');
-        if(meta.gz){ const st=new Blob([b64ToBuf(s)]).stream().pipeThrough(new DecompressionStream('gzip')); s=await new Response(st).text(); }
-        return { v:meta.v, data:JSON.parse(s) };
-      },
-      async putBlob(key, data){
-        let s=JSON.stringify(data), gz=false;
-        if(window.CompressionStream){
-          try{ const st=new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'));
-            s=bufToB64(await new Response(st).arrayBuffer()); gz=true; }catch(e){}
-        }
-        const CH=90000, n=Math.max(1,Math.ceil(s.length/CH));
-        for(let c=0;c<n;c++){ await this.req('PUT','/1.1/classes/AdgSync/blob_'+key+'_'+c,{d:s.slice(c*CH,(c+1)*CH)}); }
-        const v=Date.now();
-        await this.req('PUT','/1.1/classes/AdgSync/blob_'+key+'_meta',{v, n, gz});
-        return v;
-      }
-    };
-    async function saveUsers(){
-      LS.set('adg_users',users.value);
-      if(cloud.on() && usersCloudOk){ try{ await cloud.putBlob('users', users.value); }catch(e){ cloudStatus.value='同步账号失败：'+e.message; } }
+    let pubTimer=null;
+    function bufToB64(buf){ const b=new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000){ s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); } return btoa(s); }
+    function b64ToBuf(s){ const bin=atob(s); const b=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) b[i]=bin.charCodeAt(i); return b.buffer; }
+    function ghHeaders(){ return { Authorization:'Bearer '+pub.token, 'Content-Type':'application/json' }; }
+    async function ghGet(path){
+      const r=await fetch('https://api.github.com/repos/'+pub.owner+'/'+pub.repo+'/contents/'+path,{ headers:ghHeaders() });
+      if(r.status===404) return null;
+      if(!r.ok) throw new Error('GitHub '+r.status);
+      return await r.json();
     }
-    async function pullUsers(){
-      if(!cloud.on()) return false;
+    async function ghPut(path, contentStr, msg){
+      const old=await ghGet(path);
+      const r=await fetch('https://api.github.com/repos/'+pub.owner+'/'+pub.repo+'/contents/'+path,{ method:'PUT', headers:ghHeaders(),
+        body:JSON.stringify({ message:msg, content:bufToB64(new TextEncoder().encode(contentStr)), ...(old&&old.sha?{sha:old.sha}:{}) }) });
+      if(!r.ok) throw new Error('GitHub '+r.status);
+    }
+    async function ghGetManifest(){
+      try{ const r=await fetch('manifest.json?ts='+Date.now(),{ cache:'no-cache' }); if(!r.ok) return null; return await r.json(); }catch(e){ return null; }
+    }
+    // ---- 广告数据 编码/解码（字典压缩 + gzip）----
+    function encodeRows(){
+      const dict={ store:[], sku:[], asin:[], camp:[] };
+      const ix=(a,v)=>{ let i=a.indexOf(v); if(i<0){ i=a.length; a.push(v); } return i; };
+      return { dict, data: rows.value.map(r=>[r.t, r.ds, ix(dict.store,r.store), ix(dict.sku,r.sku), ix(dict.asin,r.asin), ix(dict.camp,r.camp), r.price, r.imp, r.clicks, r.cost, r.orders, r.sales]) };
+    }
+    function decodeRows(d){
+      const dict=d.dict||{ store:[], sku:[], asin:[], camp:[] };
+      rows.value=(d.data||[]).map(a=>({ t:a[0], ds:a[1], store:dict.store[a[2]]??'', sku:dict.sku[a[3]]??'', asin:dict.asin[a[4]]??'', camp:dict.camp[a[5]]??'', price:a[6], imp:a[7], clicks:a[8], cost:a[9], orders:a[10], sales:a[11] }));
+    }
+    // ---- 发布（管理员浏览器，需 Token）----
+    async function publishFast(){
+      if(!pub.token) return false;
+      pubStatus.value='发布账号/参数中…';
       try{
-        const o = await cloud.getBlob('users');
-        if(o && Array.isArray(o.data)){
-          users.value = o.data.map(u=>Object.assign({scope:'self',viewOwners:[]},u));
-          persistUsers(); usersCloudOk = true; cloudStatus.value='已连接';
-          return true;
-        }
-        if(o === null){ // 云端还没有 → 把本机账号推上去（含管理员）
-          await cloud.putBlob('users', users.value); usersCloudOk = true; cloudStatus.value='已连接';
-          return true;
-        }
-      }catch(e){ cloudStatus.value='连接失败：'+e.message; }
-      return false;
+        const man=(await ghGetManifest())||{};
+        const now=Date.now();
+        await ghPut('users.json', JSON.stringify({ v:now, users:users.value }), 'sync users');
+        await ghPut('config.json', JSON.stringify({ v:now, P:Object.assign({},P), keySPUs:[...keySPUs.value], storeOwner:Object.assign({},storeOwner.value) }), 'sync config');
+        await ghPut('actions.json', JSON.stringify({ v:now, actions:actions.value }), 'sync actions');
+        man.usersV=now; man.configV=now; man.actionsV=now; man.chunks=man.chunks||0; man.dataV=man.dataV||0; man.t=now;
+        await ghPut('manifest.json', JSON.stringify(man), 'sync manifest');
+        LS.set('repo_users_v', now); LS.set('repo_cfg_v', now); LS.set('repo_act_v', now);
+        pubStatus.value='已发布 '+new Date().toLocaleTimeString('zh-CN')+'（2-3分钟后全公司生效）';
+        return true;
+      }catch(e){ pubStatus.value='发布失败：'+e.message; return false; }
     }
-    async function uploadParams(){ if(!cloud.on()) return; try{ await cloud.putBlob('params', {P:Object.assign({},P), keySPUs:[...keySPUs.value], storeOwner:Object.assign({},storeOwner.value)}); }catch(e){} }
-    async function pullParams(){
-      if(!cloud.on()) return;
-      try{ const o=await cloud.getBlob('params'); if(!o||!o.data) return;
-        Object.assign(P, o.data.P||{}); keySPUs.value=new Set(o.data.keySPus||o.data.keySPUs||[]); storeOwner.value=o.data.storeOwner||{};
-        keySpuText.value=[...keySPUs.value].join('\n'); ownerText.value=Object.entries(storeOwner.value).map(([k,v])=>k+','+v).join('\n');
-        LS.set('adg_params',P); LS.set('adg_keyspus',[...keySPUs.value]); LS.set('adg_owner',storeOwner.value);
-      }catch(e){}
-    }
-    async function pullActions(){ if(!cloud.on()) return; try{ const o=await cloud.getBlob('actions'); if(o&&o.data){ actions.value=o.data; LS.set('adg_actions',actions.value); } }catch(e){} }
-    async function uploadRows(){
-      if(!cloud.on()) return;
-      cloudSyncMsg.value='正在压缩并上传数据到云端…';
+    async function publishData(){
+      if(!pub.token) return false;
+      pubStatus.value='发布广告数据中…';
       try{
-        const dict={store:[],sku:[],asin:[],camp:[]};
-        const ix=(a,v)=>{ let i=a.indexOf(v); if(i<0){i=a.length;a.push(v);} return i; };
-        const enc=rows.value.map(r=>[r.t,r.ds,ix(dict.store,r.store),ix(dict.sku,r.sku),ix(dict.asin,r.asin),ix(dict.camp,r.camp),r.price,r.imp,r.clicks,r.cost,r.orders,r.sales]);
-        const v=await cloud.putBlob('rows', {dict, data:enc});
-        await idb.set('cloudV', v);
+        cloudSyncMsg.value='正在压缩广告数据…';
+        const s=JSON.stringify(encodeRows());
+        const buf=await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+        const b64=bufToB64(buf); const CH=850000, n=Math.max(1, Math.ceil(b64.length/CH));
+        cloudSyncMsg.value='正在上传数据（'+n+'个文件）…';
+        for(let i=0;i<n;i++){ await ghPut('data_'+i+'.json', b64.slice(i*CH,(i+1)*CH), 'sync data '+i); }
+        const man=(await ghGetManifest())||{};
+        man.dataV=Date.now(); man.chunks=n; man.t=Date.now();
+        await ghPut('manifest.json', JSON.stringify(man), 'sync manifest');
+        await idb.set('repo_data_v', man.dataV);
         cloudSyncMsg.value='';
-        ElementPlus.ElMessage.success('云端同步完成：其他电脑打开网站即可看到最新数据');
-      }catch(e){ cloudSyncMsg.value=''; ElementPlus.ElMessage.error('云端同步失败：'+e.message); }
+        pubStatus.value='数据已发布 '+new Date().toLocaleTimeString('zh-CN')+'（2-3分钟后全公司生效）';
+        return true;
+      }catch(e){ cloudSyncMsg.value=''; pubStatus.value='数据发布失败：'+e.message; return false; }
     }
-    function scheduleUpload(){
-      if(!cloud.on()) return;
-      clearTimeout(cloudUploadTimer);
-      cloudUploadTimer=setTimeout(()=>{ uploadRows(); uploadParams(); try{ cloud.putBlob('actions', actions.value); }catch(e){} }, 2500);
+    function schedulePublish(withData){
+      if(!pub.token) return;
+      clearTimeout(pubTimer);
+      pubTimer=setTimeout(async()=>{ const ok=await publishFast(); if(ok && withData) await publishData(); }, 2500);
     }
-    async function pullRows(){
-      if(!cloud.on()) return;
+    // ---- 所有浏览器：启动时检查版本、自动下载最新 ----
+    async function repoPull(){
+      const man=await ghGetManifest();
+      if(!man){ pubStatus.value = pub.token ? '仓库里还没有发布文件，点「保存并发布」' : '未配置发布（当前为单机模式）'; return; }
       try{
-        const meta=await cloud.req('GET','/1.1/classes/AdgSync/blob_rows_meta');
-        if(!meta) return;
-        const localV=await idb.get('cloudV')||0;
-        if((meta.v||0)<=localV) return;
-        cloudSyncMsg.value='发现云端新数据，正在下载（'+rows.value.length.toLocaleString()+'→更新中）…';
-        const o=await cloud.getBlob('rows');
-        if(!o){ cloudSyncMsg.value=''; return; }
-        const d=o.data, dict=d.dict||{store:[],sku:[],asin:[],camp:[]};
-        rows.value=(d.data||[]).map(a=>({t:a[0],ds:a[1],store:dict.store[a[2]]??'',sku:dict.sku[a[3]]??'',asin:dict.asin[a[4]]??'',camp:dict.camp[a[5]]??'',price:a[6],imp:a[7],clicks:a[8],cost:a[9],orders:a[10],sales:a[11]}));
-        await idb.set('rows', rows.value); await idb.set('rowsV','3'); await idb.set('cloudV', o.v);
-        cloudSyncMsg.value='';
-        autoRange(); refreshAll();
+        const luV=LS.get('repo_users_v',0), lcV=LS.get('repo_cfg_v',0), laV=LS.get('repo_act_v',0);
+        if(man.usersV && man.usersV>luV){
+          const r=await fetch('users.json?ts='+Date.now(),{ cache:'no-cache' }); const o=await r.json();
+          users.value=(o.users||[]).map(u=>Object.assign({ scope:'self', viewOwners:[] }, u));
+          persistUsers(); LS.set('repo_users_v', man.usersV);
+        }
+        if(man.configV && man.configV>lcV){
+          const r=await fetch('config.json?ts='+Date.now(),{ cache:'no-cache' }); const o=await r.json();
+          Object.assign(P, o.P||{}); keySPUs.value=new Set(o.keySPUs||[]); storeOwner.value=o.storeOwner||{};
+          keySpuText.value=[...keySPUs.value].join('\n'); ownerText.value=Object.entries(storeOwner.value).map(([k,v])=>k+','+v).join('\n');
+          LS.set('adg_params',P); LS.set('adg_keyspus',[...keySPUs.value]); LS.set('adg_owner',storeOwner.value); LS.set('repo_cfg_v', man.configV);
+        }
+        if(man.actionsV && man.actionsV>laV){
+          const r=await fetch('actions.json?ts='+Date.now(),{ cache:'no-cache' }); const o=await r.json();
+          actions.value=o.actions||actions.value; LS.set('adg_actions',actions.value); LS.set('repo_act_v', man.actionsV);
+        }
+        const ldV=await idb.get('repo_data_v')||0;
+        if(man.dataV && man.dataV>ldV && (man.chunks||0)>0){
+          cloudSyncMsg.value='发现新数据，正在下载…';
+          const parts=[];
+          for(let i=0;i<man.chunks;i++){ const r=await fetch('data_'+i+'.json?ts='+man.dataV,{ cache:'no-cache' }); parts.push(await r.text()); }
+          const s=await new Response(new Blob([b64ToBuf(parts.join(''))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+          decodeRows(JSON.parse(s));
+          await idb.set('rows',rows.value); await idb.set('rowsV','3'); await idb.set('repo_data_v', man.dataV);
+          cloudSyncMsg.value=''; autoRange();
+        }
+        pubStatus.value='已同步（数据版本 '+new Date(man.dataV||Date.now()).toLocaleString('zh-CN')+'）';
+        if(session.value) refreshAll();
       }catch(e){ cloudSyncMsg.value=''; }
     }
-    async function saveCloudCfg(){
-      cloudCfg.id=String(cloudCfg.id).trim(); cloudCfg.key=String(cloudCfg.key).trim();
-      LS.set('adg_lc_id',cloudCfg.id); LS.set('adg_lc_key',cloudCfg.key); LS.set('adg_lc_region',cloudCfg.region);
-      LS.set('adg_lc_host', LS.get('adg_lc_host',''));
-      if(!cloud.on()){ cloudStatus.value='未配置'; return; }
-      cloudStatus.value='连接中…';
-      const ok=await pullUsers();
-      if(!ok){ ElementPlus.ElMessage.error('连接失败：检查 AppID / AppKey / 节点 是否正确'); return; }
-      await pullParams(); await pullActions();
-      await pullRows();
-      const meta=await cloud.req('GET','/1.1/classes/AdgSync/blob_rows_meta');
-      if(rows.value.length && !meta) await uploadRows(); // 云端还没有数据而本机有 → 上传
-      ElementPlus.ElMessage.success('云端已连接并同步完成');
+    async function savePubCfg(){
+      LS.set('adg_gh_token', pub.token.trim()); LS.set('adg_gh_owner', pub.owner.trim()||'Vickyy88'); LS.set('adg_gh_repo', pub.repo.trim()||'ad-erp');
+      pub.token=pub.token.trim();
+      if(!pub.token){ pubStatus.value='未配置Token（可用下方「手动发布」下载文件自行上传）'; return; }
+      ElementPlus.ElMessage.success('已保存，开始首次发布…');
+      if(await publishFast()) await publishData();
     }
-    async function syncNow(){
-      if(!cloud.on()) return ElementPlus.ElMessage.warning('先填 AppID / AppKey 并保存');
-      await pullUsers(); await uploadRows();
-      try{ await cloud.putBlob('actions', actions.value); await uploadParams(); }catch(e){}
-      ElementPlus.ElMessage.success('已同步到云端');
+    async function publishAll(){
+      if(!pub.token) return void ElementPlus.ElMessage.warning('先填 Token 并保存');
+      if(await publishFast()) await publishData();
+    }
+    // ---- 无 Token 退路：一键下载全部发布文件（自行上传到仓库根目录，和 index.html 同级）----
+    async function manualPublish(){
+      const dl=(name, content)=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([content],{ type:'application/json' })); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 8000); };
+      const now=Date.now();
+      const man={ usersV:now, configV:now, actionsV:now, dataV:now, chunks:0, t:now };
+      let gz='';
+      try{
+        const buf=await new Response(new Blob([JSON.stringify(encodeRows())]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+        gz=bufToB64(buf);
+      }catch(e){ ElementPlus.ElMessage.error('当前浏览器不支持压缩，请换谷歌浏览器后重试'); return; }
+      const CH=850000, n=Math.max(1, Math.ceil(gz.length/CH)); man.chunks=n;
+      dl('users.json', JSON.stringify({ v:now, users:users.value }));
+      await new Promise(r=>setTimeout(r,350));
+      dl('config.json', JSON.stringify({ v:now, P:Object.assign({},P), keySPUs:[...keySPUs.value], storeOwner:Object.assign({},storeOwner.value) }));
+      await new Promise(r=>setTimeout(r,350));
+      dl('actions.json', JSON.stringify({ v:now, actions:actions.value }));
+      for(let i=0;i<n;i++){ await new Promise(r=>setTimeout(r,350)); dl('data_'+i+'.json', gz.slice(i*CH,(i+1)*CH)); }
+      await new Promise(r=>setTimeout(r,350));
+      dl('manifest.json', JSON.stringify(man));
+      ElementPlus.ElMessage.success('已下载 '+(n+4)+' 个文件，把它们全部上传到 GitHub 仓库根目录（与 index.html 同级）即完成发布');
     }
     // ===== 数据权限：me=当前登录用户；visibleStoreSet()=可见店铺集合，null 表示全部 =====
     const me = computed(()=> session.value ? (users.value.find(u=>u.name===session.value.name)||null) : null);
@@ -1126,7 +1145,7 @@ const app = createApp({
       if(saved && sv==='3'){ rows.value=saved; autoRange(); }
       else if(saved && saved.length){ rows.value=[]; await idb.set('rows',[]); setTimeout(()=>ElementPlus.ElMessage.warning('日期解析规则已修复，请到「数据导入」重新导入一次Excel'),800); }
       window.addEventListener('resize',()=>Object.values(CH).forEach(c=>c&&c.resize()));
-      if(cloud.on()){ cloudStatus.value='连接中…'; await pullUsers(); await pullParams(); await pullActions(); await pullRows(); if(cloudStatus.value==='连接中…') cloudStatus.value='已连接'; }
+      await repoPull();
       refreshAll();
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
@@ -1135,7 +1154,7 @@ const app = createApp({
       range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,exportExcel,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
       onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing,
-      me,allOwners,scopeHint,setScope,toggleViewOwner,cloud,cloudCfg,cloudStatus,cloudSyncMsg,saveCloudCfg,syncNow };
+      me,allOwners,scopeHint,setScope,toggleViewOwner,pub,pubStatus,savePubCfg,publishAll,manualPublish,cloudSyncMsg };
   }
 });
 app.config.errorHandler = (err)=>showErr(err && (err.message||err));
