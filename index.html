@@ -85,6 +85,7 @@
         <el-form-item><el-input v-model="loginForm.pass" type="password" placeholder="密码" size="large" prefix-icon="Lock" show-password autocomplete="current-password" @keyup.enter="doLogin"></el-input></el-form-item>
         <el-button type="primary" size="large" style="width:100%" @click="doLogin" :loading="loginLoading">登 录</el-button>
       </el-form>
+      <div v-if="loginHint" style="margin-top:12px;font-size:13px;color:#606266;text-align:center;line-height:1.6">{{loginHint}}</div>
       <div style="margin-top:16px;font-size:12px;color:#c0c4cc;text-align:center">首次使用默认管理员：admin / admin123（登录后请立即修改）</div>
     </div>
   </div>
@@ -92,7 +93,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.2</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.3</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -438,7 +439,7 @@
             </template></el-table-column>
           </el-table>
           <div style="margin-top:10px;font-size:12px;color:#909399">权限保存后立即对该账号下次刷新生效（重新登录最稳妥）。运营登录后左上角会显示自己的数据范围。</div>
-          <div style="margin-top:6px;font-size:12px;color:#e6a23c">{{ pub.token ? '✓ 已启用发布：账号和权限全公司任何电脑、任何浏览器通用（改完自动发布，2-3分钟生效）' : '⚠ 账号目前只保存在这台电脑的浏览器里，别的电脑登录不了。要让全公司任何电脑都能登录：到「参数维护」填 GitHub Token 开启发布（约2分钟，不用手机号），或点下方「手动发布」下载文件传到仓库。' }}</div>
+          <div style="margin-top:6px;font-size:12px;color:#e6a23c">{{ accountCloudOk ? '✓ 账号已成功发布：任何电脑、任何浏览器可登录（改完自动发布，2-3分钟生效）' : '⚠ 账号还没有成功发布，目前只保存在这台电脑的浏览器里，别的电脑登录不了。请检查「参数维护」里的发布状态，显示发布成功后运营才能登录；不要只填 Token 就离开。' }}</div>
         </div>
       </template>
 
@@ -499,7 +500,7 @@ const app = createApp({
   setup(){
     // ===== 状态 =====
     const session = ref(null);
-    const loginForm = reactive({user:'',pass:''}); const loginLoading = ref(false);
+    const loginForm = reactive({user:'',pass:''}); const loginLoading = ref(false); const loginHint = ref('');
     const users = ref(LS.get('adg_users',[{name:'admin',pass:'admin123',role:'admin'}]));
     users.value.forEach(u=>{ if(!u.scope) u.scope=(u.role==='admin'?'all':'self'); if(!Array.isArray(u.viewOwners)) u.viewOwners=[]; });
     (async()=>{ let ch=false; for(const u of users.value){ if(!/^[0-9a-f]{64}$/.test(u.pass)){ u.pass=await hashOf(u.pass); ch=true; } } if(ch) LS.set('adg_users',users.value); })();
@@ -952,6 +953,7 @@ const app = createApp({
     const pub = reactive({ token:LS.get('adg_gh_token',''), owner:LS.get('adg_gh_owner','vickyyy88'), repo:LS.get('adg_gh_repo','ad-erp') });
     if(pub.owner.toLowerCase()==='vickyy88') pub.owner='vickyyy88'; // 兼容纠正旧版保存的两个 y
     const pubStatus = ref('未配置');
+    const accountCloudOk = ref(false);
     const cloudSyncMsg = ref('');
     let pubTimer=null;
     function bufToB64(buf){ const b=new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000){ s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); } return btoa(s); }
@@ -971,6 +973,18 @@ const app = createApp({
     }
     async function ghGetManifest(){
       try{ const r=await fetch('manifest.json?ts='+Date.now(),{ cache:'no-cache' }); if(!r.ok) return null; return await r.json(); }catch(e){ return null; }
+    }
+    // 登录专用：不依赖 manifest，直接读取线上账号；手动只上传 users.json 也能登录
+    async function syncUsersOnly(){
+      try{
+        const r=await fetch('users.json?ts='+Date.now(),{cache:'no-cache'});
+        if(!r.ok){ accountCloudOk.value=false; return false; }
+        const o=await r.json();
+        if(!o || !Array.isArray(o.users) || !o.users.length){ accountCloudOk.value=false; return false; }
+        users.value=o.users.map(u=>Object.assign({scope:'self',viewOwners:[]},u));
+        LS.set('adg_users',users.value); accountCloudOk.value=true;
+        return true;
+      }catch(e){ accountCloudOk.value=false; return false; }
     }
     // ---- 广告数据 编码/解码（字典压缩 + gzip）----
     function encodeRows(){
@@ -994,6 +1008,7 @@ const app = createApp({
         await ghPut('actions.json', JSON.stringify({ v:now, actions:actions.value }), 'sync actions');
         man.usersV=now; man.configV=now; man.actionsV=now; man.chunks=man.chunks||0; man.dataV=man.dataV||0; man.t=now;
         await ghPut('manifest.json', JSON.stringify(man), 'sync manifest');
+        accountCloudOk.value=true;
         LS.set('repo_users_v', now); LS.set('repo_cfg_v', now); LS.set('repo_act_v', now);
         pubStatus.value='已发布 '+new Date().toLocaleTimeString('zh-CN')+'（2-3分钟后全公司生效）';
         return true;
@@ -1032,6 +1047,7 @@ const app = createApp({
         if(man.usersV && man.usersV>luV){
           const r=await fetch('users.json?ts='+Date.now(),{ cache:'no-cache' }); const o=await r.json();
           users.value=(o.users||[]).map(u=>Object.assign({ scope:'self', viewOwners:[] }, u));
+          accountCloudOk.value=true;
           persistUsers(); LS.set('repo_users_v', man.usersV);
         }
         if(man.configV && man.configV>lcV){
@@ -1120,12 +1136,17 @@ const app = createApp({
       if(me.value && u.name===me.value.name) refreshAll();
     }
     async function doLogin(){
-      loginLoading.value=true;
+      if(loginLoading.value) return;
+      loginLoading.value=true; loginHint.value='正在同步账号，请稍候…';
       const uname=String(loginForm.user||'').trim(), upass=String(loginForm.pass||'').trim();
-      const u=users.value.find(x=>x.name===uname);
-      if(!u) ElementPlus.ElMessage.error('账号不存在：请核对有没有错别字（比如"玫/枚"）、前后空格');
-      else if(u.pass!==await hashOf(upass)) ElementPlus.ElMessage.error('密码错误：让管理员在「账号管理」点该账号的"重置密码"');
-      else { session.value={name:u.name,role:u.role}; sessionStorage.setItem('adg_session',JSON.stringify(session.value)); }
+      try{
+        // 每次登录都主动核查线上账号，避免页面打开较早或首次同步尚未完成
+        await syncUsersOnly();
+        const u=users.value.find(x=>x.name===uname);
+        if(!u) loginHint.value='暂未找到该账号。请确认管理员已经发布账号，然后再试。';
+        else if(u.pass!==await hashOf(upass)) loginHint.value='密码不正确，请重新输入。';
+        else { loginHint.value=''; session.value={name:u.name,role:u.role}; sessionStorage.setItem('adg_session',JSON.stringify(session.value)); }
+      }catch(e){ loginHint.value='账号同步暂时未完成，请稍后重试。'; }
       loginLoading.value=false;
     }
     function logout(){ session.value=null; sessionStorage.removeItem('adg_session'); }
@@ -1148,16 +1169,17 @@ const app = createApp({
       if(saved && sv==='3'){ rows.value=saved; autoRange(); }
       else if(saved && saved.length){ rows.value=[]; await idb.set('rows',[]); setTimeout(()=>ElementPlus.ElMessage.warning('日期解析规则已修复，请到「数据导入」重新导入一次Excel'),800); }
       window.addEventListener('resize',()=>Object.values(CH).forEach(c=>c&&c.resize()));
+      await syncUsersOnly();
       await repoPull();
       refreshAll();
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
 
-    return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
+    return { session,loginForm,loginLoading,loginHint,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
       range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,exportExcel,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
       onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing,
-      me,allOwners,scopeHint,setScope,toggleViewOwner,pub,pubStatus,savePubCfg,publishAll,manualPublish,cloudSyncMsg };
+      me,allOwners,scopeHint,setScope,toggleViewOwner,pub,pubStatus,accountCloudOk,savePubCfg,publishAll,manualPublish,cloudSyncMsg };
   }
 });
 app.config.errorHandler = (err)=>showErr(err && (err.message||err));
