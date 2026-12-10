@@ -73,14 +73,15 @@
 <body>
 <div id="app">
       <div v-if="computing" style="position:fixed;inset:0;background:rgba(255,255,255,.55);z-index:2500;display:flex;align-items:center;justify-content:center;font-size:15px;color:#2563eb;font-weight:600;pointer-events:none">正在计算统计数据，请稍候…（数据量越大耗时越长，期间页面可正常操作）</div>
+      <div v-if="cloudSyncMsg" style="position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;padding:8px 20px;border-radius:8px;z-index:2600;font-size:13px;box-shadow:0 2px 12px rgba(0,0,0,.2)">{{cloudSyncMsg}}</div>
   <!-- 登录 -->
   <div v-if="!session" class="login-wrap">
     <div class="login-card">
       <h1>广告智能管控 ERP</h1>
       <div class="sub">多店铺 · SPU/SKU/广告活动 三维预警</div>
       <el-form @submit.prevent="doLogin">
-        <el-form-item><el-input v-model="loginForm.user" placeholder="账号" size="large" prefix-icon="User"></el-input></el-form-item>
-        <el-form-item><el-input v-model="loginForm.pass" type="password" placeholder="密码" size="large" prefix-icon="Lock" show-password @keyup.enter="doLogin"></el-input></el-form-item>
+        <el-form-item><el-input v-model="loginForm.user" placeholder="账号" size="large" prefix-icon="User" autocomplete="username"></el-input></el-form-item>
+        <el-form-item><el-input v-model="loginForm.pass" type="password" placeholder="密码" size="large" prefix-icon="Lock" show-password autocomplete="current-password" @keyup.enter="doLogin"></el-input></el-form-item>
         <el-button type="primary" size="large" style="width:100%" @click="doLogin" :loading="loginLoading">登 录</el-button>
       </el-form>
       <div style="margin-top:16px;font-size:12px;color:#c0c4cc;text-align:center">首次使用默认管理员：admin / admin123（登录后请立即修改）</div>
@@ -90,7 +91,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.2</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.4</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -99,6 +100,7 @@
       <div class="userbar">
         <b>{{session.name}}</b>
         <span style="font-size:12px">{{session.role==='admin'?'管理员':'运营'}}</span>
+        <div style="font-size:11px;color:#7db4ff;margin-top:6px">数据范围：{{scopeHint}}</div>
         <el-button size="small" plain style="margin-top:10px;width:100%" @click="logout">退出登录</el-button>
       </div>
     </div>
@@ -245,6 +247,24 @@
           </div>
         </div>
         <el-button type="primary" size="large" @click="saveParams" style="margin-bottom:20px">保存全部参数</el-button>
+        <div class="card" style="max-width:660px">
+          <h3>云端同步（让账号和数据在所有电脑、所有浏览器通用）</h3>
+          <div style="margin:6px 0"><el-input v-model="cloudCfg.id" placeholder="AppID（LeanCloud 控制台 → 设置 → 应用 Key）" clearable></el-input></div>
+          <div style="margin:6px 0"><el-input v-model="cloudCfg.key" placeholder="AppKey（同一页面）" clearable show-password></el-input></div>
+          <div style="margin:6px 0">
+            <el-radio-group v-model="cloudCfg.region" size="small">
+              <el-radio-button value="cn">国内节点（lncld.net）</el-radio-button>
+              <el-radio-button value="intl">国际节点（lncldglobal.com）</el-radio-button>
+            </el-radio-group>
+            <el-button type="primary" style="margin-left:12px" @click="saveCloudCfg" :loading="cloudStatus==='连接中…'">保存并连接</el-button>
+            <el-button plain @click="syncNow">立即同步数据到云端</el-button>
+          </div>
+          <div style="font-size:13px;margin-top:4px">状态：<b :style="{color: cloudStatus==='已连接' ? '#16a34a' : '#e6a23c'}">{{cloudStatus}}</b></div>
+          <div class="hint" style="margin-top:10px;line-height:1.8">
+            一次性配置（约5分钟，免费）：① 打开 <b>leancloud.cn</b> 注册（手机号，选开发版/免费）→ ② 控制台「创建应用」→ ③ 设置 → 应用 Key，把 <b>AppID</b> 和 <b>AppKey</b> 粘到上面，节点选「国内」，点「保存并连接」。<br>
+            配置后：① 创建的子账号在任何电脑、任何浏览器都能登录；② 你导入/追加广告数据后自动上传云端，员工打开网站自动下载最新数据；③ 权限设置全公司生效。
+          </div>
+        </div>
       </template>
       <!-- ========== 预警中心 ========== -->
       <template v-if="page==='alert'">
@@ -378,22 +398,41 @@
         <div class="card" style="max-width:560px">
           <h3>新增子账号</h3>
           <el-form inline>
-            <el-form-item><el-input v-model="newUser.u" placeholder="账号"></el-input></el-form-item>
-            <el-form-item><el-input v-model="newUser.p" placeholder="密码" show-password></el-input></el-form-item>
+            <el-form-item><el-input v-model="newUser.u" placeholder="账号" autocomplete="off"></el-input></el-form-item>
+            <el-form-item><el-input v-model="newUser.p" placeholder="密码" show-password autocomplete="new-password"></el-input></el-form-item>
             <el-button type="primary" @click="addUser">创建</el-button>
           </el-form>
         </div>
-        <div class="card" style="max-width:560px">
-          <h3>账号列表</h3>
+        <div class="card" style="max-width:980px">
+          <h3>账号列表 &amp; 数据权限</h3>
           <el-table :data="users" size="small">
-            <el-table-column prop="name" label="账号"></el-table-column>
-            <el-table-column label="角色"><template #default="s"><el-tag :type="s.row.role==='admin'?'danger':'primary'" size="small">{{s.row.role==='admin'?'管理员':'运营'}}</el-tag></template></el-table-column>
-            <el-table-column label="操作" width="160"><template #default="s">
+            <el-table-column prop="name" label="账号" width="120"></el-table-column>
+            <el-table-column label="角色" width="90"><template #default="s"><el-tag :type="s.row.role==='admin'?'danger':'primary'" size="small">{{s.row.role==='admin'?'管理员':'运营'}}</el-tag></template></el-table-column>
+            <el-table-column label="数据权限" min-width="460"><template #default="s">
+              <el-tag v-if="s.row.role==='admin'" size="small" type="info">全部店铺（固定）</el-tag>
+              <template v-else>
+                <el-radio-group :model-value="s.row.scope" size="small" @change="v=>setScope(s.row,v)">
+                  <el-radio-button value="self">仅自己名下</el-radio-button>
+                  <el-radio-button value="all">全部店铺</el-radio-button>
+                  <el-radio-button value="custom">自定义</el-radio-button>
+                </el-radio-group>
+                <div v-if="s.row.scope==='custom'" style="margin-top:6px">
+                  <span style="font-size:12px;color:#909399">额外可见这些运营的数据：</span>
+                  <el-checkbox v-for="o in allOwners.filter(x=>x!==s.row.name)" :key="o"
+                    :model-value="(s.row.viewOwners||[]).includes(o)" size="small"
+                    @change="toggleViewOwner(s.row,o)">{{o}}</el-checkbox>
+                  <div v-if="!allOwners.filter(x=>x!==s.row.name).length" style="font-size:12px;color:#e6a23c">先在「参数维护」维护 店铺→负责人 映射，这里才会出现可勾选的运营</div>
+                </div>
+                <div v-else style="margin-top:4px;font-size:12px;color:#909399">{{s.row.scope==='self'?'只能看「参数维护」里映射到自己名下的店铺，未映射的店铺看不到':'可看所有店铺的数据'}}</div>
+              </template>
+            </template></el-table-column>
+            <el-table-column label="操作" width="170"><template #default="s">
               <el-button v-if="s.row.role!=='admin'" size="small" type="danger" plain @click="delUser(s.row)">删除</el-button>
               <el-button size="small" plain @click="resetPass(s.row)">重置密码</el-button>
             </template></el-table-column>
           </el-table>
-          <div style="margin-top:10px;font-size:12px;color:#e6a23c">⚠ 演示级提醒：账号信息保存在当前浏览器。正式上线（多人不同电脑访问同一链接）需接云端登录，见部署指南第4步。</div>
+          <div style="margin-top:10px;font-size:12px;color:#909399">权限保存后立即对该账号下次刷新生效（重新登录最稳妥）。运营登录后左上角会显示自己的数据范围。</div>
+          <div style="margin-top:6px;font-size:12px;color:#e6a23c">{{ cloud.on() ? '✓ 已启用云端同步：账号和权限在所有电脑、所有浏览器通用' : '⚠ 账号目前只保存在这台电脑的浏览器里，别的电脑登录不了。要到「参数维护」配置云端同步（免费，约5分钟），配置后任意电脑/浏览器都能登录。' }}</div>
         </div>
       </template>
 
@@ -431,6 +470,8 @@
 <script>
 const { createApp, reactive, ref, shallowRef, computed, onMounted, nextTick, watch } = Vue;
 const LS = { get:(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
+async function sha256(s){ const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+const hashOf = p => sha256('adg-erp-v1:' + p); // 密码哈希（固定盐，云开关切换不影响）
 
 // ---------- IndexedDB ----------
 const idb = {
@@ -454,6 +495,8 @@ const app = createApp({
     const session = ref(null);
     const loginForm = reactive({user:'',pass:''}); const loginLoading = ref(false);
     const users = ref(LS.get('adg_users',[{name:'admin',pass:'admin123',role:'admin'}]));
+    users.value.forEach(u=>{ if(!u.scope) u.scope=(u.role==='admin'?'all':'self'); if(!Array.isArray(u.viewOwners)) u.viewOwners=[]; });
+    (async()=>{ let ch=false; for(const u of users.value){ if(!/^[0-9a-f]{64}$/.test(u.pass)){ u.pass=await hashOf(u.pass); ch=true; } } if(ch) LS.set('adg_users',users.value); })();
     const page = ref('dash');
     const menus = computed(()=> session.value?.role==='admin'
       ? [{key:'dash',name:'管理驾驶舱'},{key:'alert',name:'预警中心'},{key:'records',name:'处理记录'},{key:'import',name:'数据导入'},{key:'params',name:'参数维护'},{key:'users',name:'账号管理'},{key:'guide',name:'使用指南'}]
@@ -498,8 +541,15 @@ const app = createApp({
 
     // ===== 计算属性 =====
     // 周期 = 自由区间 range（驾驶舱/预警中心共用）
-    const stores = computed(()=> [...new Set(rows.value.map(r=>r.store))].sort());
-    const owners = computed(()=> [...new Set(Object.values(storeOwner.value))].sort());
+    const stores = computed(()=> [...new Set(rows.value.map(r=>r.store))].filter(canSeeStore).sort());
+    const owners = computed(()=>{
+      const v = visibleStoreSet();
+      if(!v) return [...new Set(Object.values(storeOwner.value))].sort();
+      const out = new Set();
+      const ow = storeOwner.value;
+      for(const s in ow){ if(v.has(s)) out.add(ow[s]); }
+      return [...out].sort();
+    });
     const skus = computed(()=> [...new Set(rows.value.map(r=>r.sku))]);
     const spus = computed(()=> [...new Set(rows.value.map(r=>spuOf(r.sku)))]);
     const dateRange = computed(()=>{ if(!rows.value.length) return '无数据'; const [a,b]=dsMinMax(); return a+' ~ '+b; });
@@ -580,10 +630,12 @@ const app = createApp({
       const csS=ds(curStart.value), ceS=ds(curEnd.value), psS=ds(prevStart.value), peS=ds(prevEnd.value);
       const bucket = days.value>62 ? 7 : 1;
       const ks=keySPUs.value, ow=storeOwner.value;
+      const vis=visibleStoreSet();
       const ms={spu:{},sku:{},asin:{},camp:{}};
       const arr=rows.value, N=arr.length, CHUNK=30000;
       for(let i=0;i<N;i++){
         const r=arr[i];
+        if(vis && !vis.has(r.store)) continue; // 数据权限：只统计当前账号可见店铺
         const inCur=r.ds>=csS&&r.ds<=ceS;
         const inPrev=!inCur && r.ds>=psS&&r.ds<=peS;
         if(inCur){
@@ -718,7 +770,7 @@ const app = createApp({
     }
     function dimLabel(d){ return {spu:'SPU',sku:'SKU',asin:'ASIN',camp:'活动'}[d]||d; }
     const recordList = computed(()=> Object.values(actions.value)
-      .filter(r=>r && typeof r==='object')
+      .filter(r=>r && typeof r==='object' && (!r.store || canSeeStore(r.store)))
       .map(rec=>{ const cur=curOf(rec); return Object.assign({},rec,{cur, v:verdict(rec,cur)}); })
       .sort((x,y)=>String(y.time).localeCompare(String(x.time))) );
 
@@ -756,6 +808,8 @@ const app = createApp({
     async function refreshAll(){ await computeAll(); }
     watch(alertDim, ()=>{ alertRows.value = AGG[alertDim.value]||[]; });
     watch(cmpMode, ()=>{ localStorage.setItem('adg_cmp',cmpMode.value); refreshAll(); });
+    // 换账号登录时按新账号的权限重算（首次启动由 onMounted 负责，这里跳过空数据）
+    watch(session, ()=>{ if(session.value && rows.value.length) refreshAll(); });
 
     let CH={};
     function mk(id){ if(!CH[id]) CH[id]=echarts.init(document.getElementById(id)); return CH[id]; }
@@ -840,7 +894,7 @@ const app = createApp({
       await idb.set('rowsV','3');
       const modeTip = info&&info.replaced ? '（全量替换）' : '（追加导入：已自动去重，旧的月份保留）';
       ElementPlus.ElMessage.success('导入成功：共 '+rows.value.length.toLocaleString()+' 行 '+modeTip);
-      autoRange(); refreshAll();
+      autoRange(); refreshAll(); scheduleUpload();
     }
     async function onFile(e){
       const f=e.target.files[0]; if(!f) return; importing.value=true;
@@ -869,9 +923,9 @@ const app = createApp({
       const n=before-rows.value.length;
       await idb.set('rows',rows.value);
       ElementPlus.ElMessage.success('已删除 '+s+' ~ '+e+' 共 '+n.toLocaleString()+' 行，可重新导入该区间数据');
-      autoRange(); refreshAll();
+      autoRange(); refreshAll(); scheduleUpload();
     }
-    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); ElementPlus.ElMessage.info('已清空'); }
+    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); scheduleUpload(); ElementPlus.ElMessage.info('已清空'); }
 
     // ===== 参数/账号 =====
     function saveParams(){
@@ -879,27 +933,190 @@ const app = createApp({
       const m={}; ownerText.value.split('\n').forEach(l=>{ const [a,b]=l.split(/[,，\t]/); if(a&&b) m[a.trim()]=b.trim(); });
       storeOwner.value=m;
       LS.set('adg_params',P); LS.set('adg_keyspus',[...keySPUs.value]); LS.set('adg_owner',m);
-      ElementPlus.ElMessage.success('参数已保存并生效'); refreshAll();
+      ElementPlus.ElMessage.success('参数已保存并生效'); refreshAll(); uploadParams();
     }
-    function saveActions(){ LS.set('adg_actions',actions.value); }
+    function saveActions(){ LS.set('adg_actions',actions.value); scheduleUpload(); }
     function persistUsers(){ LS.set('adg_users',users.value); }
-    function doLogin(){
+    // ===== 云端同步（可选）：配置后 账号/权限/参数/数据 全公司任意电脑、任意浏览器通用 =====
+    const cloudCfg = reactive({ id:LS.get('adg_lc_id',''), key:LS.get('adg_lc_key',''), region:LS.get('adg_lc_region','cn') });
+    const cloudStatus = ref(cloudCfg.id && cloudCfg.key ? '未连接' : '未配置');
+    const cloudSyncMsg = ref('');
+    let cloudUploadTimer = null, usersCloudOk = false;
+    function bufToB64(buf){ const b=new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000){ s+=String.fromCharCode.apply(null, b.subarray(i,i+0x8000)); } return btoa(s); }
+    function b64ToBuf(s){ const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+    const cloud = {
+      on(){ return !!(String(cloudCfg.id).trim() && String(cloudCfg.key).trim()); },
+      host(){ const o=LS.get('adg_lc_host',''); if(o) return o;
+        const p=String(cloudCfg.id).trim().slice(0,8).toLowerCase();
+        return 'https://'+p+'.api.'+(cloudCfg.region==='intl'?'lncldglobal.com':'lncld.net'); },
+      async req(method, path, body, timeout){
+        const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(), timeout||15000);
+        try{
+          const r=await fetch(this.host()+path,{ method, signal:ctl.signal,
+            headers:{'X-LC-Id':String(cloudCfg.id).trim(),'X-LC-Key':String(cloudCfg.key).trim(),'Content-Type':'application/json'},
+            body: body===undefined?undefined:JSON.stringify(body) });
+          clearTimeout(to);
+          if(r.status===404) return null;
+          if(!r.ok) throw new Error('HTTP '+r.status);
+          const t=await r.text(); return t?JSON.parse(t):{};
+        }finally{ clearTimeout(to); }
+      },
+      async getBlob(key){
+        const meta=await this.req('GET','/1.1/classes/AdgSync/blob_'+key+'_meta');
+        if(!meta) return null;
+        const n=meta.n||0, parts=new Array(n); let i=0;
+        const worker=async()=>{ while(i<n){ const c=i++; const o=await this.req('GET','/1.1/classes/AdgSync/blob_'+key+'_'+c); parts[c]=(o&&o.d)||''; } };
+        await Promise.all(Array.from({length:Math.min(6,Math.max(1,n))},worker));
+        let s=parts.join('');
+        if(meta.gz){ const st=new Blob([b64ToBuf(s)]).stream().pipeThrough(new DecompressionStream('gzip')); s=await new Response(st).text(); }
+        return { v:meta.v, data:JSON.parse(s) };
+      },
+      async putBlob(key, data){
+        let s=JSON.stringify(data), gz=false;
+        if(window.CompressionStream){
+          try{ const st=new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'));
+            s=bufToB64(await new Response(st).arrayBuffer()); gz=true; }catch(e){}
+        }
+        const CH=90000, n=Math.max(1,Math.ceil(s.length/CH));
+        for(let c=0;c<n;c++){ await this.req('PUT','/1.1/classes/AdgSync/blob_'+key+'_'+c,{d:s.slice(c*CH,(c+1)*CH)}); }
+        const v=Date.now();
+        await this.req('PUT','/1.1/classes/AdgSync/blob_'+key+'_meta',{v, n, gz});
+        return v;
+      }
+    };
+    async function saveUsers(){
+      LS.set('adg_users',users.value);
+      if(cloud.on() && usersCloudOk){ try{ await cloud.putBlob('users', users.value); }catch(e){ cloudStatus.value='同步账号失败：'+e.message; } }
+    }
+    async function pullUsers(){
+      if(!cloud.on()) return false;
+      try{
+        const o = await cloud.getBlob('users');
+        if(o && Array.isArray(o.data)){
+          users.value = o.data.map(u=>Object.assign({scope:'self',viewOwners:[]},u));
+          persistUsers(); usersCloudOk = true; cloudStatus.value='已连接';
+          return true;
+        }
+        if(o === null){ // 云端还没有 → 把本机账号推上去（含管理员）
+          await cloud.putBlob('users', users.value); usersCloudOk = true; cloudStatus.value='已连接';
+          return true;
+        }
+      }catch(e){ cloudStatus.value='连接失败：'+e.message; }
+      return false;
+    }
+    async function uploadParams(){ if(!cloud.on()) return; try{ await cloud.putBlob('params', {P:Object.assign({},P), keySPUs:[...keySPUs.value], storeOwner:Object.assign({},storeOwner.value)}); }catch(e){} }
+    async function pullParams(){
+      if(!cloud.on()) return;
+      try{ const o=await cloud.getBlob('params'); if(!o||!o.data) return;
+        Object.assign(P, o.data.P||{}); keySPUs.value=new Set(o.data.keySPus||o.data.keySPUs||[]); storeOwner.value=o.data.storeOwner||{};
+        keySpuText.value=[...keySPUs.value].join('\n'); ownerText.value=Object.entries(storeOwner.value).map(([k,v])=>k+','+v).join('\n');
+        LS.set('adg_params',P); LS.set('adg_keyspus',[...keySPUs.value]); LS.set('adg_owner',storeOwner.value);
+      }catch(e){}
+    }
+    async function pullActions(){ if(!cloud.on()) return; try{ const o=await cloud.getBlob('actions'); if(o&&o.data){ actions.value=o.data; LS.set('adg_actions',actions.value); } }catch(e){} }
+    async function uploadRows(){
+      if(!cloud.on()) return;
+      cloudSyncMsg.value='正在压缩并上传数据到云端…';
+      try{
+        const dict={store:[],sku:[],asin:[],camp:[]};
+        const ix=(a,v)=>{ let i=a.indexOf(v); if(i<0){i=a.length;a.push(v);} return i; };
+        const enc=rows.value.map(r=>[r.t,r.ds,ix(dict.store,r.store),ix(dict.sku,r.sku),ix(dict.asin,r.asin),ix(dict.camp,r.camp),r.price,r.imp,r.clicks,r.cost,r.orders,r.sales]);
+        const v=await cloud.putBlob('rows', {dict, data:enc});
+        await idb.set('cloudV', v);
+        cloudSyncMsg.value='';
+        ElementPlus.ElMessage.success('云端同步完成：其他电脑打开网站即可看到最新数据');
+      }catch(e){ cloudSyncMsg.value=''; ElementPlus.ElMessage.error('云端同步失败：'+e.message); }
+    }
+    function scheduleUpload(){
+      if(!cloud.on()) return;
+      clearTimeout(cloudUploadTimer);
+      cloudUploadTimer=setTimeout(()=>{ uploadRows(); uploadParams(); try{ cloud.putBlob('actions', actions.value); }catch(e){} }, 2500);
+    }
+    async function pullRows(){
+      if(!cloud.on()) return;
+      try{
+        const meta=await cloud.req('GET','/1.1/classes/AdgSync/blob_rows_meta');
+        if(!meta) return;
+        const localV=await idb.get('cloudV')||0;
+        if((meta.v||0)<=localV) return;
+        cloudSyncMsg.value='发现云端新数据，正在下载（'+rows.value.length.toLocaleString()+'→更新中）…';
+        const o=await cloud.getBlob('rows');
+        if(!o){ cloudSyncMsg.value=''; return; }
+        const d=o.data, dict=d.dict||{store:[],sku:[],asin:[],camp:[]};
+        rows.value=(d.data||[]).map(a=>({t:a[0],ds:a[1],store:dict.store[a[2]]??'',sku:dict.sku[a[3]]??'',asin:dict.asin[a[4]]??'',camp:dict.camp[a[5]]??'',price:a[6],imp:a[7],clicks:a[8],cost:a[9],orders:a[10],sales:a[11]}));
+        await idb.set('rows', rows.value); await idb.set('rowsV','3'); await idb.set('cloudV', o.v);
+        cloudSyncMsg.value='';
+        autoRange(); refreshAll();
+      }catch(e){ cloudSyncMsg.value=''; }
+    }
+    async function saveCloudCfg(){
+      cloudCfg.id=String(cloudCfg.id).trim(); cloudCfg.key=String(cloudCfg.key).trim();
+      LS.set('adg_lc_id',cloudCfg.id); LS.set('adg_lc_key',cloudCfg.key); LS.set('adg_lc_region',cloudCfg.region);
+      LS.set('adg_lc_host', LS.get('adg_lc_host',''));
+      if(!cloud.on()){ cloudStatus.value='未配置'; return; }
+      cloudStatus.value='连接中…';
+      const ok=await pullUsers();
+      if(!ok){ ElementPlus.ElMessage.error('连接失败：检查 AppID / AppKey / 节点 是否正确'); return; }
+      await pullParams(); await pullActions();
+      await pullRows();
+      const meta=await cloud.req('GET','/1.1/classes/AdgSync/blob_rows_meta');
+      if(rows.value.length && !meta) await uploadRows(); // 云端还没有数据而本机有 → 上传
+      ElementPlus.ElMessage.success('云端已连接并同步完成');
+    }
+    async function syncNow(){
+      if(!cloud.on()) return ElementPlus.ElMessage.warning('先填 AppID / AppKey 并保存');
+      await pullUsers(); await uploadRows();
+      try{ await cloud.putBlob('actions', actions.value); await uploadParams(); }catch(e){}
+      ElementPlus.ElMessage.success('已同步到云端');
+    }
+    // ===== 数据权限：me=当前登录用户；visibleStoreSet()=可见店铺集合，null 表示全部 =====
+    const me = computed(()=> session.value ? (users.value.find(u=>u.name===session.value.name)||null) : null);
+    const allOwners = computed(()=> [...new Set(Object.values(storeOwner.value))].sort());
+    function visibleStoreSet(){
+      const u = me.value;
+      if(!u || u.role==='admin' || u.scope==='all') return null;
+      const allow = new Set([u.name, ...((u.viewOwners)||[])]);
+      const set = new Set();
+      const ow = storeOwner.value;
+      for(const s in ow){ if(allow.has(ow[s])) set.add(s); }
+      return set;
+    }
+    function canSeeStore(store){ const v=visibleStoreSet(); return !v || v.has(store); }
+    const scopeHint = computed(()=>{
+      const u = me.value;
+      if(!u || u.role==='admin' || u.scope==='all') return '全部店铺';
+      const v = visibleStoreSet(), n = v ? v.size : 0;
+      return u.scope==='custom' ? ('自定义授权 '+n+' 个店铺') : ('仅自己名下 '+n+' 个店铺');
+    });
+    function setScope(u, scope){ u.scope=scope; saveUsers();
+      if(me.value && u.name===me.value.name) refreshAll(); }
+    function toggleViewOwner(u, owner){
+      const list = u.viewOwners = (u.viewOwners||[]);
+      const i = list.indexOf(owner);
+      if(i>=0) list.splice(i,1); else list.push(owner);
+      saveUsers();
+      if(me.value && u.name===me.value.name) refreshAll();
+    }
+    async function doLogin(){
       loginLoading.value=true;
-      setTimeout(()=>{ const u=users.value.find(x=>x.name===loginForm.user&&x.pass===loginForm.pass);
-        if(u){ session.value={name:u.name,role:u.role}; sessionStorage.setItem('adg_session',JSON.stringify(session.value)); }
-        else ElementPlus.ElMessage.error('账号或密码错误');
-        loginLoading.value=false; },300);
+      const uname=String(loginForm.user||'').trim(), upass=String(loginForm.pass||'').trim();
+      const u=users.value.find(x=>x.name===uname);
+      if(!u) ElementPlus.ElMessage.error('账号不存在：请核对有没有错别字（比如"玫/枚"）、前后空格');
+      else if(u.pass!==await hashOf(upass)) ElementPlus.ElMessage.error('密码错误：让管理员在「账号管理」点该账号的"重置密码"');
+      else { session.value={name:u.name,role:u.role}; sessionStorage.setItem('adg_session',JSON.stringify(session.value)); }
+      loginLoading.value=false;
     }
     function logout(){ session.value=null; sessionStorage.removeItem('adg_session'); }
-    function addUser(){
-      if(!newUser.u||!newUser.p) return ElementPlus.ElMessage.warning('填完整');
-      if(users.value.some(x=>x.name===newUser.u)) return ElementPlus.ElMessage.warning('账号已存在');
-      users.value.push({name:newUser.u,pass:newUser.p,role:'user'}); persistUsers();
-      newUser.u=newUser.p=''; ElementPlus.ElMessage.success('子账号已创建');
+    async function addUser(){
+      const un=String(newUser.u||'').trim(), pw=String(newUser.p||'').trim();
+      if(!un||!pw) return ElementPlus.ElMessage.warning('填完整');
+      if(users.value.some(x=>x.name===un)) return ElementPlus.ElMessage.warning('账号已存在');
+      users.value.push({name:un,pass:await hashOf(pw),role:'user',scope:'self',viewOwners:[]}); saveUsers();
+      newUser.u=newUser.p=''; ElementPlus.ElMessage.success('子账号已创建（默认只看自己名下店铺，可在下方"数据权限"里调整）');
     }
-    function delUser(u){ users.value=users.value.filter(x=>x!==u); persistUsers(); ElementPlus.ElMessage.info('已删除'); }
+    function delUser(u){ users.value=users.value.filter(x=>x!==u); saveUsers(); ElementPlus.ElMessage.info('已删除'); }
     function resetPass(u){
-      ElementPlus.ElMessageBox.prompt('新密码','重置密码：'+u.name,{inputPattern:/\S+/}).then(({value})=>{ u.pass=value; persistUsers(); ElementPlus.ElMessage.success('已重置'); }).catch(()=>{});
+      ElementPlus.ElMessageBox.prompt('新密码','重置密码：'+u.name,{inputPattern:/\S+/}).then(async({value})=>{ u.pass=await hashOf(String(value).trim()); saveUsers(); ElementPlus.ElMessage.success('已重置'); }).catch(()=>{});
     }
 
     // ===== 初始化 =====
@@ -909,6 +1126,7 @@ const app = createApp({
       if(saved && sv==='3'){ rows.value=saved; autoRange(); }
       else if(saved && saved.length){ rows.value=[]; await idb.set('rows',[]); setTimeout(()=>ElementPlus.ElMessage.warning('日期解析规则已修复，请到「数据导入」重新导入一次Excel'),800); }
       window.addEventListener('resize',()=>Object.values(CH).forEach(c=>c&&c.resize()));
+      if(cloud.on()){ cloudStatus.value='连接中…'; await pullUsers(); await pullParams(); await pullActions(); await pullRows(); if(cloudStatus.value==='连接中…') cloudStatus.value='已连接'; }
       refreshAll();
     });
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
@@ -916,7 +1134,8 @@ const app = createApp({
     return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
       range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,exportExcel,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
-      onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing };
+      onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing,
+      me,allOwners,scopeHint,setScope,toggleViewOwner,cloud,cloudCfg,cloudStatus,cloudSyncMsg,saveCloudCfg,syncNow };
   }
 });
 app.config.errorHandler = (err)=>showErr(err && (err.message||err));
