@@ -92,7 +92,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.9</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.0</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -329,7 +329,7 @@
             <el-table-column label="花费对比" width="78" align="right" sortable prop="costHb"><template #default="s"><span :class="s.row.costHb>0.5?'warn-red':''">{{pct(s.row.costHb)}}</span></template></el-table-column>
             <el-table-column label="预警" width="108" sortable prop="warn"><template #default="s"><span class="warn-tag" :class="warnCls(s.row.warn)">{{s.row.warn}}</span></template></el-table-column>
             <el-table-column label="优化建议" min-width="190"><template #default="s"><span style="font-size:12px">{{suggest(s.row)}}</span></template></el-table-column>
-            <el-table-column label="来源" width="60" fixed="right"><template #default="s"><el-button size="small" text type="primary" @click="openDrill(s.row)">来源</el-button></template></el-table-column>
+            
             <el-table-column label="处理" width="130" fixed="right"><template #default="s">
               <el-tag v-if="actOf(s.row)" size="small" type="success" effect="plain">{{actOf(s.row).action}}</el-tag>
               <el-button size="small" text type="primary" @click="openAct(s.row)">{{actOf(s.row)?'修改':'处理'}}</el-button>
