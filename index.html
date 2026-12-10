@@ -92,7 +92,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.1</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v3.2</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -252,7 +252,7 @@
           <h3>发布到网站（实现：任何电脑、任何浏览器都能登录、都能看数据）</h3>
           <div style="margin:6px 0"><el-input v-model="pub.token" placeholder="GitHub Token（发布钥匙，只存在你自己的浏览器里）" clearable show-password></el-input></div>
           <div style="margin:6px 0;display:flex;gap:8px">
-            <el-input v-model="pub.owner" placeholder="仓库所有者，默认 Vickyy88" style="width:50%"></el-input>
+            <el-input v-model="pub.owner" placeholder="仓库所有者，默认 vickyyy88" style="width:50%"></el-input>
             <el-input v-model="pub.repo" placeholder="仓库名，默认 ad-erp" style="width:50%"></el-input>
           </div>
           <div style="margin:6px 0">
@@ -264,7 +264,7 @@
           <div class="hint" style="margin-top:10px;line-height:1.8">
             <b>Token 怎么生成（约2分钟，一次性，不用手机号）：</b><br>
             ① 打开 github.com 登录 → 右上角头像 → Settings → 左侧最下面 Developer settings → Personal access tokens → Fine-grained tokens → Generate new token；<br>
-            ② Token name 填 ad-erp，Expiration 选 No expiration，Repository access 选 Only select repositories 并勾选 <b>Vickyy88/ad-erp</b>；<br>
+            ② Token name 填 ad-erp，Expiration 选 No expiration，Repository access 选 Only select repositories 并勾选 <b>vickyyy88/ad-erp</b>；<br>
             ③ 展开 Repository permissions，找到 <b>Contents</b>，选 <b>Read and write</b>；④ 点 Generate token，复制粘到上面，点「保存并发布」。<br>
             <b>配置后自动生效：</b>① 你在「账号管理」建的子账号、设的权限，自动发布 → 员工任何电脑任何浏览器直接登录；② 你导入/追加广告数据后自动发布 → 员工打开网站自动下载最新数据。<br>
             <b style="color:#dc2626">注意：发布 = 把账号和数据文件公开存放在 GitHub 仓库（知道仓库地址的人都能下载）。只给内部员工用没问题；介意请勿配置，保持单机模式。</b>
@@ -522,12 +522,12 @@ const app = createApp({
     const _td = new Date(); _td.setHours(0,0,0,0);
     const range = ref([_td.getTime()-13*86400000, _td.getTime()-7*86400000]);
     const alertDim = ref('spu');
-    const curStart = computed(()=>{ const d=new Date(range.value[0]); d.setHours(0,0,0,0); return d; });
-    const curEnd = computed(()=>{ const d=new Date(range.value[1]); d.setHours(0,0,0,0); return d; });
-    const days = computed(()=> Math.round((range.value[1]-range.value[0])/86400000)+1);
+    const curStart = computed(()=>{ if(!range.value) return null; const d=new Date(range.value[0]); d.setHours(0,0,0,0); return d; });
+    const curEnd = computed(()=>{ if(!range.value) return null; const d=new Date(range.value[1]); d.setHours(0,0,0,0); return d; });
+    const days = computed(()=> range.value ? Math.round((range.value[1]-range.value[0])/86400000)+1 : 0);
     const cmpMode = ref(localStorage.getItem('adg_cmp')||'hb');
-    const prevEnd = computed(()=>{ if(cmpMode.value==='tb'){ const d=new Date(curEnd.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-1); });
-    const prevStart = computed(()=>{ if(cmpMode.value==='tb'){ const d=new Date(curStart.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-days.value); });
+    const prevEnd = computed(()=>{ if(!curEnd.value) return null; if(cmpMode.value==='tb'){ const d=new Date(curEnd.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-1); });
+    const prevStart = computed(()=>{ if(!curStart.value) return null; if(cmpMode.value==='tb'){ const d=new Date(curStart.value); d.setFullYear(d.getFullYear()-1); return d; } return addDays(curStart.value,-days.value); });
     function dsMinMax(){ let mn='',mx=''; const a=rows.value; for(let i=0;i<a.length;i++){ const s=a[i].ds; if(!mn||s<mn)mn=s; if(s>mx)mx=s; } return [mn,mx]; }
     function autoRange(){
       if(!rows.value.length){ range.value=null; return; }
@@ -563,7 +563,7 @@ const app = createApp({
 
     function spuOf(sku){ const s=String(sku); if(!s.trim()) return ''; const i=s.indexOf('.'); const v=i>0?Number(s.slice(0,i)):Number(s); return isNaN(v)?s:v; }
     function fmtN(n){ return (n||0).toLocaleString('en-US',{maximumFractionDigits:2}); }
-    function fmtD(d){ return iso(new Date(d)); }
+    function fmtD(d){ return d ? iso(new Date(d)) : '-'; }
     function ds(d){ const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
     function dFromDs(s){ const p=s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
     function pct(x){ return x? (x*100).toFixed(1)+'%' : (x===0?'0.0%':'-'); }
@@ -949,7 +949,8 @@ const app = createApp({
     // ===== 发布与同步（GitHub 仓库文件）：任何电脑、任何浏览器打开同一网址，共用同一批账号与数据 =====
     // 原理：把 账号/参数/处理记录/广告数据 发布成仓库根目录的 JSON 文件；所有浏览器启动时检查版本号，比本地新就自动下载。
     // Token 只保存在管理员的浏览器 localStorage 里，不会写进任何发布文件；不填 Token 时用「手动发布」下载文件自行上传。
-    const pub = reactive({ token:LS.get('adg_gh_token',''), owner:LS.get('adg_gh_owner','Vickyy88'), repo:LS.get('adg_gh_repo','ad-erp') });
+    const pub = reactive({ token:LS.get('adg_gh_token',''), owner:LS.get('adg_gh_owner','vickyyy88'), repo:LS.get('adg_gh_repo','ad-erp') });
+    if(pub.owner.toLowerCase()==='vickyy88') pub.owner='vickyyy88'; // 兼容纠正旧版保存的两个 y
     const pubStatus = ref('未配置');
     const cloudSyncMsg = ref('');
     let pubTimer=null;
@@ -1059,7 +1060,7 @@ const app = createApp({
       }catch(e){ cloudSyncMsg.value=''; }
     }
     async function savePubCfg(){
-      LS.set('adg_gh_token', pub.token.trim()); LS.set('adg_gh_owner', pub.owner.trim()||'Vickyy88'); LS.set('adg_gh_repo', pub.repo.trim()||'ad-erp');
+      LS.set('adg_gh_token', pub.token.trim()); LS.set('adg_gh_owner', pub.owner.trim()||'vickyyy88'); LS.set('adg_gh_repo', pub.repo.trim()||'ad-erp');
       pub.token=pub.token.trim();
       if(!pub.token){ pubStatus.value='未配置Token（可用下方「手动发布」下载文件自行上传）'; return; }
       ElementPlus.ElMessage.success('已保存，开始首次发布…');
