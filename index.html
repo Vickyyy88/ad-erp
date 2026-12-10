@@ -74,9 +74,7 @@
 <div id="app">
       <div v-if="computing" style="position:fixed;inset:0;background:rgba(255,255,255,.55);z-index:2500;display:flex;align-items:center;justify-content:center;font-size:15px;color:#2563eb;font-weight:600;pointer-events:none">正在计算统计数据，请稍候…（数据量越大耗时越长，期间页面可正常操作）</div>
       <div v-if="cloudSyncMsg" style="position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;padding:8px 20px;border-radius:8px;z-index:2600;font-size:13px;box-shadow:0 2px 12px rgba(0,0,0,.2)">{{cloudSyncMsg}}</div>
-  <div v-if="dataBroken" style="position:fixed;top:52px;left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;padding:10px 22px;border-radius:8px;z-index:2700;font-size:13px;box-shadow:0 2px 12px rgba(0,0,0,.3);max-width:900px;text-align:center;line-height:1.7">
-    ⚠ 检测到数据异常：有广告花费但「曝光/点击」全部为 0（是旧版本导入的数据残缺，不是报表本身没有）。请到「数据导入」重新上传原始报表，方式选「追加导入」即可自动补齐，不会重复计数；补齐后本提示自动消失。
-  </div>
+  
   <!-- 登录 -->
   <div v-if="!session" class="login-wrap">
     <div class="login-card">
@@ -94,7 +92,7 @@
   <!-- 主布局 -->
   <div v-else class="layout">
     <div class="sidebar">
-      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.8</span></div>
+      <div class="logo">广告管控<span>ERP</span><span style="font-size:10px;margin-left:6px;color:#7db4ff">v2.9</span></div>
       <div class="menu">
         <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active:page===m.key}" @click="page=m.key">
           <span class="dot"></span>{{m.name}}
@@ -704,7 +702,6 @@ const app = createApp({
       kpi.cpa=kpi.orders>0?kpi.cost/kpi.orders:0; kpi.roas=kpi.cost>0?kpi.sales/kpi.cost:0;
       nextTick(drawCharts);
     }
-    const dataBroken = computed(()=> rows.value.length>0 && kpi.cost>0 && kpi.imp===0 && kpi.clicks===0);
 
     const alertRows = ref([]);
     const filtered = computed(()=>{
@@ -905,7 +902,7 @@ const app = createApp({
       await idb.set('rowsV','3');
       const modeTip = info&&info.replaced ? '（全量替换）' : '（追加导入：已自动去重，旧的月份保留）';
       ElementPlus.ElMessage.success('导入成功：共 '+rows.value.length.toLocaleString()+' 行 '+modeTip);
-      autoRange(); refreshAll(); schedulePublish(true);
+      autoRange(); refreshAll(); idb.set('localDirty',Date.now()); schedulePublish(true);
     }
     async function onFile(e){
       const f=e.target.files[0]; if(!f) return; importing.value=true;
@@ -934,9 +931,9 @@ const app = createApp({
       const n=before-rows.value.length;
       await idb.set('rows',rows.value);
       ElementPlus.ElMessage.success('已删除 '+s+' ~ '+e+' 共 '+n.toLocaleString()+' 行，可重新导入该区间数据');
-      autoRange(); refreshAll(); schedulePublish(true);
+      autoRange(); refreshAll(); idb.set('localDirty',Date.now()); schedulePublish(true);
     }
-    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); schedulePublish(true); ElementPlus.ElMessage.info('已清空'); }
+    async function clearData(){ rows.value=[]; await idb.set('rows',[]); refreshAll(); idb.set('localDirty',Date.now()); schedulePublish(true); ElementPlus.ElMessage.info('已清空'); }
 
     // ===== 参数/账号 =====
     function saveParams(){
@@ -1014,7 +1011,7 @@ const app = createApp({
         const man=(await ghGetManifest())||{};
         man.dataV=Date.now(); man.chunks=n; man.t=Date.now();
         await ghPut('manifest.json', JSON.stringify(man), 'sync manifest');
-        await idb.set('repo_data_v', man.dataV);
+        await idb.set('repo_data_v', man.dataV); await idb.set('localDirty',0);
         cloudSyncMsg.value='';
         pubStatus.value='数据已发布 '+new Date().toLocaleTimeString('zh-CN')+'（2-3分钟后全公司生效）';
         return true;
@@ -1047,13 +1044,14 @@ const app = createApp({
           actions.value=o.actions||actions.value; LS.set('adg_actions',actions.value); LS.set('repo_act_v', man.actionsV);
         }
         const ldV=await idb.get('repo_data_v')||0;
-        if(man.dataV && man.dataV>ldV && (man.chunks||0)>0){
+        const localDirty=await idb.get('localDirty')||0;
+        if(!localDirty && man.dataV && man.dataV>ldV && (man.chunks||0)>0){
           cloudSyncMsg.value='发现新数据，正在下载…';
           const parts=[];
           for(let i=0;i<man.chunks;i++){ const r=await fetch('data_'+i+'.json?ts='+man.dataV,{ cache:'no-cache' }); parts.push(await r.text()); }
           const s=await new Response(new Blob([b64ToBuf(parts.join(''))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
           decodeRows(JSON.parse(s));
-          await idb.set('rows',rows.value); await idb.set('rowsV','3'); await idb.set('repo_data_v', man.dataV);
+          await idb.set('rows',rows.value); await idb.set('rowsV','3'); await idb.set('repo_data_v', man.dataV); await idb.set('localDirty',0);
           cloudSyncMsg.value=''; autoRange();
         }
         pubStatus.value='已同步（数据版本 '+new Date(man.dataV||Date.now()).toLocaleString('zh-CN')+'）';
@@ -1155,7 +1153,7 @@ const app = createApp({
     watch(page,(p)=>{ if(p==='dash') nextTick(drawCharts); });
 
     return { session,loginForm,loginLoading,doLogin,logout,users,page,menus,rows,P,keySpuText,ownerText,keySPUs,storeOwner,saveParams,
-      range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,dataBroken,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
+      range,days,curStart,curEnd,prevStart,prevEnd,cmpMode,autoRange,fmtD,ds,refreshAll,kpi,storeRank,ownerAgg,alertDim,alertRows,filtered,fOwner,fStore,fWarn,fOnlyAlert,qText,
       resetFilter,exportExcel,onSort,warnTypes,warnCls,rowCls,suggest,actions,saveActions,fmtN,pct,stores,owners,dateRange,skus,spus,drillVisible,drillTitle,drillData,openDrill,actVisible,actRow,actForm,actOf,openAct,saveAction,recordList,dimLabel,
       onFile,importPaste,pasteText,importing,clearData,checkDate,checkRes,newUser,addUser,delUser,resetPass,importMode,delRange,delRowsRange,pg,pagedRows,computing,
       me,allOwners,scopeHint,setScope,toggleViewOwner,pub,pubStatus,savePubCfg,publishAll,manualPublish,cloudSyncMsg };
